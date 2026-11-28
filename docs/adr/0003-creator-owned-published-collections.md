@@ -13,4 +13,4 @@ Deleting an owned Collection archives the creator's active cards that have no re
 
 Collection deletion and archival commit together. The operation locks member cards before it evaluates remaining references and clears source pointers on cards owned by the deleting learner. The existing archival lifecycle preserves reviews, progress, and session snapshots subject to the usual snapshot visibility rules. An archived card is excluded from active Vocabulary, exports, Practice queues, and difficult-card counts. Home and Practice availability count distinct accessible active cards, independent of history and Collection membership totals. Legitimate standalone vocabulary remains eligible.
 
-See the [orphan cleanup runbook](../orphan-vocabulary-cleanup.md) for existing collectionless cards and production remediation.
+Text-based CSV imports match active cards. Reimporting the text of an archived card can create a new card with its own learning state. An explicit archived card reference is unavailable until the original card is restored.

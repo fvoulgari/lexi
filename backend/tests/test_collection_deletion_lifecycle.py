@@ -1,9 +1,9 @@
 from uuid import UUID
 
+from test_collection_csv_flow import upload
 from test_shareable_collections import H, add, card, collection, publish, session
 
-from app.cleanup_orphaned_vocabulary import inspect_orphans
-from app.models import Collection, VocabularyEntry
+from app.models import VocabularyEntry
 
 
 def test_last_collection_archives_exclusive_cards_but_keeps_history(
@@ -90,7 +90,26 @@ def test_last_collection_archives_exclusive_cards_but_keeps_history(
     assert pairs() == []
 
     replacement = collection(client, "Reimport", "da", "en")
-    card(client, replacement)
+    destination = {"collection_id": replacement["id"], "fixed_destination": True}
+    csv_data = "text_da,text_en,word_type\nvej,road,expression\n"
+    preview = upload(client, "preview", csv_data, **destination)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["counts"]["valid"] == 1
+    confirmed = upload(client, "confirm", csv_data, expected_valid=1, **destination)
+    assert confirmed.status_code == 200, confirmed.text
+    active = client.get(f"/api/collections/{replacement['id']}/entries").json()
+    assert len(active) == 1
+    assert active[0]["id"] != exclusive["id"]
+    assert (active[0]["source_text"], active[0]["target_text"]) == ("vej", "road")
+
+    reference_csv = (
+        f"text_da,text_en,word_type,entry_id\nvej,road,expression,{exclusive['id']}\n"
+    )
+    referenced = upload(client, "preview", reference_csv, **destination)
+    assert referenced.status_code == 200, referenced.text
+    assert referenced.json()["counts"]["error"] == 1
+    assert "Card reference is unavailable." in referenced.json()["rows"][0]["errors"]
+    assert client.get(progress_url).json()["total_reviews"] == 1
     assert set(pairs()[0]["directions"]) == {"da_to_en", "en_to_da"}
 
 
@@ -117,42 +136,3 @@ def test_saved_collection_removal_and_foreign_references_do_not_archive_cards(
     assert client.get("/api/vocabulary?all_languages=true").json()["items"] == []
     account_client("reader")
     assert client.get(f"/api/vocabulary/{entry['id']}").status_code == 404
-
-
-def test_orphan_cleanup_only_archives_still_eligible_reviewed_ids(
-    client, account_client
-):
-    account = account_client("owner")
-    account_id = UUID(account["id"])
-    source = collection(client, "Old batch", "en", "da")
-    orphan = card(client, source, "hus", "house")
-    moved = card(client, source, "vej", "road")
-    legacy = card(client, collection(client))
-    # Model a collection removed before automatic archival was introduced.
-    with client.app.state.sessions.begin() as db:
-        db.delete(db.get(Collection, UUID(source["id"])))
-
-    account_client("unrelated")
-    foreign = card(client, collection(client, "Other", "en", "da"))
-    account_client("owner")
-    with client.app.state.sessions.begin() as db:
-        report = inspect_orphans(db, account_id, ("en", "da"))
-    assert set(report["candidate_ids"]) == {orphan["id"], moved["id"]}
-    assert report["archived_ids"] == []
-    assert client.get(f"/api/vocabulary/{orphan['id']}").status_code == 200
-
-    keep = collection(client, "Keep", "en", "da")
-    assert add(client, keep, moved).status_code == 204
-    reviewed = {
-        UUID(value)
-        for value in [orphan["id"], moved["id"], legacy["id"], foreign["id"]]
-    }
-    with client.app.state.sessions.begin() as db:
-        report = inspect_orphans(db, account_id, ("da", "en"), reviewed)
-    assert report["archived_ids"] == [orphan["id"]]
-    assert report["with_membership"] == 1
-    with client.app.state.sessions.begin() as db:
-        assert (
-            inspect_orphans(db, account_id, ("en", "da"), reviewed)["archived_ids"]
-            == []
-        )

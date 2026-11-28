@@ -525,9 +525,7 @@ export default function Import({
                 <LanguagePicker
                   label={t.baseLanguage}
                   value={base}
-                  onChange={(value) => {
-                    if (value !== base) changeDestination(setBase, value);
-                  }}
+                  onChange={(value) => changeDestination(setBase, value)}
                   exclude={[learning]}
                   recentKey="import-base"
                   clearLabel={text.csvClearSearch}
@@ -539,9 +537,7 @@ export default function Import({
                 <LanguagePicker
                   label={t.learningLanguage}
                   value={learning}
-                  onChange={(value) => {
-                    if (value !== learning) changeDestination(setLearning, value);
-                  }}
+                  onChange={(value) => changeDestination(setLearning, value)}
                   exclude={[base]}
                   recentKey="import-learning"
                   clearLabel={text.csvClearSearch}
