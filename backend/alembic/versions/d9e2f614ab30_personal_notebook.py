@@ -33,7 +33,8 @@ def upgrade():
         op.create_index(f"ix_{table}_{column}", table, [column])
         op.execute(
             "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lexi_app') "
-            f"THEN GRANT SELECT, INSERT, DELETE ON {table} TO lexi_app; END IF; END $$"
+            f"THEN GRANT SELECT, INSERT, DELETE ON public.{table} TO lexi_app; "
+            "END IF; END $$"
         )
 
 

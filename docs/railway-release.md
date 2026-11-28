@@ -158,6 +158,37 @@ Units. Readiness also checks the runtime database connection.
 If a migration fails, keep writes frozen, inspect the cause and preserve any
 committed schema changes before retrying or restoring to a separate target.
 
+The personal notebook migration `d9e2f614ab30` creates two exclusion tables
+under the schema owner. For an existing `lexi_app` role, the migration grants
+`SELECT`, `INSERT`, and `DELETE` on those two tables. When provisioning or
+recreating the runtime role after migrating, apply
+[`scripts/account-directory.sql`](../scripts/account-directory.sql) with the
+schema-owner connection to install the same explicit grants and the
+existing saved-Collection grants. Keep the runtime
+on its separate login. The exclusion tables require no `UPDATE`,
+`TRUNCATE`, schema creation, or ownership rights.
+
+Verify the grants using the **runtime** connection in the intended environment.
+Each table should return `true` for select, insert, and delete, and `false`
+for update and truncate.
+
+```sql
+SELECT name,
+       has_table_privilege(current_user, name, 'SELECT') AS can_select,
+       has_table_privilege(current_user, name, 'INSERT') AS can_insert,
+       has_table_privilege(current_user, name, 'DELETE') AS can_delete,
+       has_table_privilege(current_user, name, 'UPDATE') AS can_update,
+       has_table_privilege(current_user, name, 'TRUNCATE') AS can_truncate
+FROM (VALUES ('public.notebook_card_exclusions'),
+             ('public.notebook_collection_exclusions')) AS notebook_tables(name);
+```
+
+An application rollback should retain the exclusion tables where the previous
+image is compatible. Downgrading this revision drops the personal preferences
+and returns learners to the default notebook scope. It preserves underlying
+cards, collection references, grants and learning history. Back up exclusion
+rows before any explicitly approved downgrade that must retain those choices.
+
 Application replacement/restart retains the separate PostgreSQL volume and all saved records. No durable data belongs on the application filesystem. Unsubmitted cards and a revealed answer are intentionally not recovered after reload. Device preferences can be restored independently of application records.
 
 For a failed application release, redeploy the previous known-good image if compatible with the current schema. Do not automatically downgrade Alembic: older practice-table downgrades delete history. For an incompatible schema, stop writes and plan recovery from the verified pre-release backup with an operator; restore to a replacement database first, validate it, then switch the private connection reference. Retain the old database until recovery is accepted.
