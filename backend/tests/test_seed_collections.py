@@ -52,7 +52,8 @@ def test_seed_rejects_foreign_cards_after_source_collections_are_deleted(
             client.delete(f"/api/collections/{group['id']}", headers=csrf).status_code
             == 204
         )
-    assert client.get("/api/vocabulary").json()["total"] == 10
+    assert client.get("/api/vocabulary").json()["total"] == 0
+    assert client.get("/api/vocabulary?archived=true").json()["total"] == 10
     other = account_client("foreign-seed-attempt")
     with pytest.raises(ValueError, match="Sample cards already belong"):
         seed(owner_id=UUID(other["id"]))

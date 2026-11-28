@@ -696,7 +696,7 @@ function Setup({
           pending ||
           filterLoading ||
           filterError ||
-          noEligiblePairs ||
+          !selectedPair ||
           collectionSelectionUnavailable
         }
       >

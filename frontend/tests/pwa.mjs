@@ -77,6 +77,15 @@ const server = createServer(async (req, res) => {
                 ? {}
                 : [];
     if (path === "/api/languages") body = REGISTRY_PAYLOAD;
+    if (path === "/api/practice/available-pairs")
+      body = {
+        pairs: [{
+          key: "el-it",
+          languages: ["el", "it"],
+          directions: ["greek_to_italian", "italian_to_greek"],
+          card_count: 1,
+        }],
+      };
     res.end(JSON.stringify(body));
     return;
   }

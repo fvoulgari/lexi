@@ -208,4 +208,4 @@ def test_new_profile_can_practise_new_collection_immediately(logged_in):
         ).status_code
         == 204
     )
-    assert client.get(f"/api/vocabulary/{card['id']}").status_code == 200
+    assert client.get(f"/api/vocabulary/{card['id']}").status_code == 404

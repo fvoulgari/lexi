@@ -117,6 +117,10 @@ export default function Collections({
         "collection-search",
         "collection-progress",
         "vocabulary",
+        "progress",
+        "practice-available-pairs",
+        "difficult-entries",
+        "progress-difficult",
       ].map((key) => client.invalidateQueries({ queryKey: [key] })),
     );
     // Let a slow initial collections request settle before refetching.
