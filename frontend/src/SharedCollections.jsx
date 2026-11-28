@@ -278,7 +278,7 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
                   {c.saved ? t.removeFromNotebook : t.saveReference}
                 </button>
               )}
-              {!c.notebook_hidden && c.card_count > 0 && (
+              {isMyCollection(c) && c.card_count > 0 && (
                 <Link to={practiceUrlForCollection(c)}>
                   {t.practiseCollection}
                 </Link>

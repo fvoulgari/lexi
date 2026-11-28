@@ -229,6 +229,11 @@ async function wrappedLinesCentered(page, selector, card, label) {
 }
 
 async function startPractice(page, direction) {
+  if (page.url().startsWith(origin)) {
+    await page.evaluate(() =>
+      sessionStorage.removeItem("lexi-active-practice"),
+    );
+  }
   await page.goto(`${origin}/practice?direction=${direction}`);
   await page.getByRole("button", { name: "Start practice" }).click();
   await page.locator(".flashcard .card-prompt").waitFor();
@@ -396,7 +401,7 @@ async function verifyGestures(context, page, mobile) {
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startPractice(page, "en_to_ar");
-  await page.locator("#practice-direction").selectOption("ar_to_en");
+  await page.locator("#practice-direction").click();
   await reveal.click();
   await answer.waitFor();
   assert.equal(
@@ -439,7 +444,7 @@ async function verifyGestures(context, page, mobile) {
   await drag(answer, -130, 0);
   await release();
   await page.getByRole("heading", { name: "Session summary" }).waitFor();
-  assert.deepEqual(reviews.at(-1), { direction: "ar_to_en", rating: "hard" });
+  assert.deepEqual(reviews.at(-1), { direction: "en_to_ar", rating: "hard" });
   assert.equal(reviews.length, base + 4);
   const samples = await page.evaluate(() => window.exitSamples);
   assert.ok(
@@ -477,6 +482,34 @@ try {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`${origin}/practice?pair=ar-en`);
+    await page.getByText("Both directions", { exact: true }).click();
+    assert.equal(
+      await page
+        .getByRole("radio", { name: "All my Arabic–English cards" })
+        .isChecked(),
+      true,
+    );
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+    if (process.env.MOBILE_SCREENSHOT_DIR) {
+      await page.locator(".setup-start:enabled").waitFor();
+      await mkdir(process.env.MOBILE_SCREENSHOT_DIR, { recursive: true });
+      const viewport = page.viewportSize();
+      if (width < 540) await page.setViewportSize({ width, height: 1400 });
+      await page.screenshot({
+        path: resolve(
+          process.env.MOBILE_SCREENSHOT_DIR,
+          `lexi-practice-setup-${width}.png`,
+        ),
+        fullPage: true,
+      });
+      await page.setViewportSize(viewport);
+    }
     await startPractice(page, "en_to_ar");
 
     const beforeCard = await cardBox(page);
@@ -562,7 +595,7 @@ try {
         ),
       });
 
-    await page.locator("#practice-direction").selectOption("ar_to_en");
+    await page.locator("#practice-direction").click();
     await page.locator(".flashcard .card-prompt").waitFor();
     const reversedCard = await cardBox(page);
     near(

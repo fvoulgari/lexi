@@ -97,6 +97,7 @@ def progress_router(sessions, gate):
                 select(
                     ReviewEvent.session_id,
                     func.max(ReviewEvent.created_at).label("last_reviewed_at"),
+                    func.array_agg(distinct(ReviewEvent.direction)).label("directions"),
                 )
                 .where(history)
                 .group_by(ReviewEvent.session_id)
@@ -111,6 +112,7 @@ def progress_router(sessions, gate):
                 recent_session = {
                     "id": str(recent.session_id),
                     "last_reviewed_at": recent.last_reviewed_at.isoformat(),
+                    "directions": recent.directions,
                     **summary,
                     "remembered": (
                         summary["counts"]["hard"] + summary["counts"]["easy"]

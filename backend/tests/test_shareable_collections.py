@@ -51,6 +51,11 @@ def publish(client, c):
     )
 
 
+def save_collection(client, collection):
+    response = client.put(f"/api/collections/{collection['id']}/saved", headers=H)
+    assert response.status_code == 204, response.text
+
+
 def test_export_does_not_expose_private_source_collection_metadata(
     client, account_client
 ):
@@ -70,6 +75,7 @@ def test_export_does_not_expose_private_source_collection_metadata(
     assert add(client, public, entry).status_code == 204
     assert publish(client, public).status_code == 200
     reader = account_client("source-metadata-reader")
+    save_collection(client, public)
     response = client.get("/api/vocabulary/export.csv")
     assert response.status_code == 200
     assert "PRIVATE-CODE" not in response.text
@@ -101,6 +107,7 @@ def test_renamed_public_collection_does_not_expose_old_private_metadata(
     )
     assert publish(client, source).status_code == 200
     reader = account_client("renamed-source-reader")
+    save_collection(client, source)
     response = client.get("/api/vocabulary/export.csv")
     assert "OLD-SECRET" not in response.text
     assert "Old secret title" not in response.text
@@ -143,6 +150,8 @@ def test_legacy_snapshot_metadata_stays_private_when_card_is_republished(
     destination = collection(client, "Reader group") if reader_owns_card else public
     if reader_owns_card:
         card(client, destination)
+    else:
+        save_collection(client, public)
     queue = session(client, reader, [destination]).json()
     secret_unit = {"id": str(unit_id), "code": "SECRET", "title": "Private title"}
     secret_tag = {"id": str(tag_id), "name": "Private tag"}
@@ -304,6 +313,7 @@ def test_ciao_shared_difficulty_combined_queue_unique_totals_and_two_users(
     ).json()
     assert progress == {"card_count": 1, "practised": 1, "reviews": 1, "difficult": 1}
     b = account_client("collection-b")
+    save_collection(client, greetings)
     assert session(client, b, [greetings], mode="difficult").status_code == 409
     assert session(client, b, [greetings]).json()["available"] == 1
     assert client.get(f"/api/profiles/{a['profile_id']}/progress").status_code == 404

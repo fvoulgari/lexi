@@ -1,6 +1,14 @@
 """Review regressions: grants, storage orientation and owner editing."""
 
-from test_shareable_collections import H, add, card, collection, publish, session
+from test_shareable_collections import (
+    H,
+    add,
+    card,
+    collection,
+    publish,
+    save_collection,
+    session,
+)
 
 
 def test_last_owner_publication_controls_access_not_foreign_references(
@@ -145,6 +153,8 @@ def test_republication_preserves_difficulty_unique_totals_and_all_references(
     assert [e["id"] for e in preview["private_cards"]] == [entry["id"]]
     assert publish(client, second).status_code == 200
     b = account_client("republish-b")
+    save_collection(client, first)
+    save_collection(client, second)
     mine = collection(client, "References only")
     assert add(client, mine, entry).status_code == 204
     assert publish(client, mine).status_code == 200
@@ -234,6 +244,7 @@ def test_shared_card_never_shares_private_collection_tags_or_editor_rights(
     )
     assert updated.status_code == 200
     b = account_client("metadata-reader", role="editor")
+    save_collection(client, c)
     visible = client.get(f"/api/vocabulary/{saved['id']}").json()
     assert (
         visible["italian"] == "ciao!!"

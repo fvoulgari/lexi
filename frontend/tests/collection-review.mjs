@@ -154,7 +154,7 @@ try {
     await page.goto(origin + "/practice?direction=italian_to_greek");
     await page
       .locator("label.setup-option")
-      .filter({ hasText: "With filters" })
+      .filter({ hasText: "Selected collections" })
       .click();
     await page
       .getByRole("group", { name: "Collections", exact: true })
@@ -174,9 +174,8 @@ try {
       ["italian_to_greek", source, target],
       ["greek_to_italian", target, source],
     ]) {
-      await page
-        .getByLabel("Learning direction", { exact: true })
-        .selectOption(direction);
+      if (direction === "greek_to_italian")
+        await page.getByRole("button", { name: "Reverse this card" }).click();
       assert.equal(await page.locator(".card-prompt").innerText(), prompt);
       await page.getByRole("button", { name: /Tap to reveal answer/ }).click();
       assert.equal(await page.locator(".card-answer h2").innerText(), answer);
@@ -246,6 +245,7 @@ try {
     const stale = await api(b, `/api/sessions/${queue.id}`, undefined, "GET");
     assert.equal(stale.cards[0].snapshot, null);
     await publish(a, collection.id);
+    await api(b, `/api/collections/${collection.id}/saved`, undefined, "PUT");
     const difficult = await api(b, "/api/sessions", {
       profile_id: accountB.profile_id,
       collection_ids: [reference.id, collection.id],

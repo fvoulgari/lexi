@@ -31,9 +31,7 @@ def collection_hidden(collection_id, account_id):
     )
 
 
-def active_membership(entry_id, account_id, excluding=None):
-    refs = CollectionEntry.__table__.alias()
-    collections = Collection.__table__.alias()
+def personal_collection(collections, account_id):
     saved = (
         select(SavedCollection.collection_id)
         .where(
@@ -42,16 +40,24 @@ def active_membership(entry_id, account_id, excluding=None):
         )
         .exists()
     )
+    return and_(
+        ~collection_hidden(collections.c.id, account_id),
+        or_(
+            collections.c.owner_account_id == account_id,
+            and_(collections.c.visibility == "published", saved),
+        ),
+    )
+
+
+def active_membership(entry_id, account_id, excluding=None):
+    refs = CollectionEntry.__table__.alias()
+    collections = Collection.__table__.alias()
     query = (
         select(refs.c.entry_id)
         .join(collections, collections.c.id == refs.c.collection_id)
         .where(
             refs.c.entry_id == entry_id,
-            ~collection_hidden(collections.c.id, account_id),
-            or_(
-                collections.c.owner_account_id == account_id,
-                and_(collections.c.visibility == "published", saved),
-            ),
+            personal_collection(collections, account_id),
         )
     )
     if excluding is not None:
@@ -59,23 +65,43 @@ def active_membership(entry_id, account_id, excluding=None):
     return query.exists()
 
 
-def excluded_card(account_id=None):
-    if account_id is None:
-        account_id = current_account().id
-    entry_id = VocabularyEntry.id
-    return and_(
+def card_exclusion(entry_id, account_id):
+    return (
         select(NotebookCardExclusion.entry_id)
         .where(
             NotebookCardExclusion.account_id == account_id,
             NotebookCardExclusion.entry_id == entry_id,
         )
-        .exists(),
+        .exists()
+    )
+
+
+def excluded_card(account_id=None):
+    if account_id is None:
+        account_id = current_account().id
+    entry_id = VocabularyEntry.id
+    return and_(
+        card_exclusion(entry_id, account_id),
         ~active_membership(entry_id, account_id),
     )
 
 
 def personal_vocabulary():
-    return and_(VocabularyEntry.archived_at.is_(None), ~excluded_card())
+    account_id = current_account().id
+    return and_(
+        VocabularyEntry.archived_at.is_(None),
+        or_(
+            active_membership(VocabularyEntry.id, account_id),
+            and_(
+                ~card_exclusion(VocabularyEntry.id, account_id),
+                or_(
+                    VocabularyEntry.owner_account_id == account_id,
+                    # Legacy shared vocabulary predates saved Collections.
+                    VocabularyEntry.owner_account_id.is_(None),
+                ),
+            ),
+        ),
+    )
 
 
 def collection_card_ids(collection_id):

@@ -347,6 +347,7 @@ class SessionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     profile_id: UUID
     direction: Direction
+    direction_mode: Literal["fixed", "both"] = "fixed"
     size: SessionSize = 25
     unit_ids: list[UUID] = []
     no_unit: bool = False

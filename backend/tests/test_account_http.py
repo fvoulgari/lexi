@@ -271,7 +271,7 @@ def test_editor_cannot_import_into_someone_elses_public_collection(
         )
         assert response.status_code == 403
     assert client.get(f"/api/vocabulary/{existing['id']}").json()["notes"] is None
-    assert client.get("/api/vocabulary").json()["total"] == 1
+    assert client.get("/api/vocabulary").json()["total"] == 0
     assert client.get("/api/tags").json() == []
     assert (
         client.patch(

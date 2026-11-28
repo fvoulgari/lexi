@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Shuffle,
-  ListFilter,
+  ArrowLeftRight,
   RotateCcw,
   Layers,
   ArrowRight,
@@ -26,6 +26,7 @@ import {
   languageTextProps,
   pairKey,
   parsePairKey,
+  practiceDirectionLabel,
   safeDirectionKey,
   safeDirectionLanguages,
   safePairDirections,
@@ -42,26 +43,47 @@ import {
 } from "./collection-copy.js";
 
 const PRACTICE_SELECTION_KEY = "lexi-practice-selection";
+const ACTIVE_SESSION_KEY = "lexi-active-practice";
 const LEGACY_PAIR = ["el", "it"];
 
 function storedPracticeSelection() {
   try {
-    const value = JSON.parse(localStorage.getItem(PRACTICE_SELECTION_KEY) || "{}");
+    const value = JSON.parse(
+      localStorage.getItem(PRACTICE_SELECTION_KEY) || "{}",
+    );
     return value && typeof value === "object" ? value : {};
   } catch {
     return {};
   }
 }
 
-function rememberPracticeSelection(pair, direction) {
+function rememberPracticeSelection(pair, direction, directionMode) {
   if (!pair || !direction) return;
   try {
     localStorage.setItem(
       PRACTICE_SELECTION_KEY,
-      JSON.stringify({ pair, direction }),
+      JSON.stringify({ pair, direction, directionMode }),
     );
   } catch {
     // A private browser can reject storage; the current selection still works.
+  }
+}
+
+function activePracticeState() {
+  try {
+    return JSON.parse(sessionStorage.getItem(ACTIVE_SESSION_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
+function storeActivePractice(value) {
+  try {
+    if (value)
+      sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(value));
+    else sessionStorage.removeItem(ACTIVE_SESSION_KEY);
+  } catch {
+    // Practice still works if the browser disables storage.
   }
 }
 
@@ -186,6 +208,8 @@ export default function Practice({ text, csrf, onLocked, language = "en" }) {
     retry: false,
   });
   const [session, setSession] = useState(null);
+  const [resume, setResume] = useState(activePracticeState);
+  const [repeatSetup, setRepeatSetup] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(null);
   const [unavailableId, setUnavailableId] = useState(null);
@@ -193,9 +217,35 @@ export default function Practice({ text, csrf, onLocked, language = "en" }) {
   const profile =
     profiles.data?.[0]?.id !== unavailableId ? profiles.data?.[0] : undefined;
   const profileId = profile?.id;
+  const [searchParams] = useSearchParams();
+  const search = searchParams.toString();
+
+  const resumeId =
+    !session && resume?.profileId === profileId && resume?.search === search
+      ? resume.id
+      : null;
+  const resumed = useQuery({
+    queryKey: ["practice-resume", resumeId],
+    queryFn: () => request(`/api/sessions/${resumeId}`),
+    enabled: !!resumeId,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+  const activeSession =
+    session ??
+    (resumeId &&
+      resumed.data && {
+        ...resumed.data,
+        type: resume.setup.type,
+        setup: resume.setup,
+      });
 
   function profileUnavailable() {
     setUnavailableId(profileId);
+    storeActivePractice(null);
+    setResume(null);
     setSession(null);
     setError(null);
     void profiles.refetch();
@@ -203,6 +253,10 @@ export default function Practice({ text, csrf, onLocked, language = "en" }) {
   useEffect(() => {
     if (profiles.error?.status === 401) onLocked();
   }, [profiles.error, onLocked]);
+  useEffect(() => {
+    if (resumed.error?.status === 401) onLocked();
+    if (resumed.error?.status === 404) storeActivePractice(null);
+  }, [resumed.error, onLocked]);
   async function post(path, body) {
     // The server independently checks account and profile on every mutation.
     try {
@@ -220,7 +274,15 @@ export default function Practice({ text, csrf, onLocked, language = "en" }) {
     if (error.status === 401) onLocked();
     else if (error.code !== "profile_not_found") setError(error);
   }
-  async function start(direction, size, type, filters) {
+  async function start({
+    pair,
+    direction,
+    directionMode,
+    size,
+    type,
+    scope,
+    filters,
+  }) {
     if (!profile || starting.current) return;
     starting.current = true;
     setPending(true);
@@ -231,12 +293,30 @@ export default function Practice({ text, csrf, onLocked, language = "en" }) {
         direction,
         size,
       };
-      if (type === "category") Object.assign(body, filters);
-      else if (filters.collection_ids?.length)
+      if (directionMode === "both") body.direction_mode = directionMode;
+      if (filters.collection_ids.length)
         body.collection_ids = filters.collection_ids;
+      if (filters.word_types.length) body.word_types = filters.word_types;
       if (["difficult", "mixed"].includes(type)) body.mode = type;
       const result = await post("/api/sessions", body);
-      setSession({ ...result, profile_id: profile.id, direction, type });
+      const setup = {
+        pair,
+        direction,
+        directionMode,
+        size,
+        type,
+        scope,
+        filters,
+      };
+      storeActivePractice({ id: result.id, profileId, search, setup });
+      setSession({
+        ...result,
+        profile_id: profile.id,
+        direction,
+        direction_mode: directionMode,
+        type,
+        setup,
+      });
     } catch (error) {
       showError(error);
     } finally {
@@ -262,16 +342,30 @@ export default function Practice({ text, csrf, onLocked, language = "en" }) {
         <button onClick={() => profiles.refetch()}>{text.retry}</button>
       </section>
     );
-  if (session && session.profile_id === profile.id)
+  if (resumeId && resumed.isFetching)
+    return <p role="status">{text.loadingCards}</p>;
+  if (resumeId && resumed.isError && resumed.error.status !== 404)
+    return (
+      <div className="status">
+        <p role="alert">
+          {text.errors[resumed.error.code] || text.errors.request_failed}
+        </p>
+        <button onClick={() => resumed.refetch()}>{text.retry}</button>
+      </div>
+    );
+  if (activeSession && activeSession.profile_id === profile.id)
     return (
       <ActivePractice
         text={text}
-        session={session}
+        key={activeSession.id}
+        session={activeSession}
         profile={profile}
         post={post}
         onProfileUnavailable={profileUnavailable}
         onLocked={onLocked}
         onAgain={() => {
+          setRepeatSetup({ ...activeSession.setup, profileId: profile.id });
+          setResume(null);
           setSession(null);
           setError(null);
         }}
@@ -304,6 +398,7 @@ export default function Practice({ text, csrf, onLocked, language = "en" }) {
           language={language}
           profile={profile}
           pending={pending}
+          repeat={repeatSetup?.profileId === profile.id ? repeatSetup : null}
           onStart={start}
           onLocked={onLocked}
           error={error}
@@ -313,29 +408,23 @@ export default function Practice({ text, csrf, onLocked, language = "en" }) {
     </section>
   );
 }
-function Direction({ text, value, languages, onChange, disabled = false }) {
-  const options = safePairDirections(...languages);
-  const choices = options.length
-    ? options
-    : isRegisteredDirection(value)
-      ? [value]
-      : [];
+function Direction({ text, value, languages, onChange, disabled }) {
+  const reverse = safePairDirections(...languages).find((key) => key !== value);
   return (
-    <>
-      <label htmlFor="practice-direction">{text.direction}</label>
-      <select
+    <div className="practice-direction">
+      <span>{directionLabel(value, languageLabel)}</span>
+      <button
         id="practice-direction"
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
+        className="secondary"
+        type="button"
+        aria-label={text.swapPracticeDirection}
+        title={text.swapPracticeDirection}
+        disabled={disabled || !reverse}
+        onClick={() => onChange(reverse)}
       >
-        {choices.map((key) => (
-          <option key={key} value={key}>
-            {directionLabel(key, languageLabel)}
-          </option>
-        ))}
-      </select>
-    </>
+        <ArrowLeftRight size={18} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 function Setup({
@@ -343,6 +432,7 @@ function Setup({
   language,
   profile,
   pending,
+  repeat,
   onStart,
   onLocked,
   error,
@@ -353,23 +443,40 @@ function Setup({
     () => initialPracticeSelection(searchParams, profile),
     [searchParams, profile],
   );
-  const [pair, setPair] = useState(initial.pair);
+  const [pair, setPair] = useState(repeat?.pair ?? initial.pair);
   const [direction, setDirection] = useState(
-    initial.direction || firstDirectionForLanguages(...LEGACY_PAIR),
+    repeat?.direction ||
+      initial.direction ||
+      firstDirectionForLanguages(...LEGACY_PAIR),
   );
-  const [selectionLocked, setSelectionLocked] = useState(initial.explicit);
+  const [selectionLocked, setSelectionLocked] = useState(
+    !!repeat || initial.explicit,
+  );
+  const [directionMode, setDirectionMode] = useState(() => {
+    if (repeat) return repeat.directionMode;
+    if (isRegisteredDirection(searchParams.get("direction"))) return "fixed";
+    const stored = storedPracticeSelection();
+    if (stored.pair === initial.pair && isRegisteredDirection(stored.direction))
+      return stored.directionMode === "both" ? "both" : "fixed";
+    return profile?.preferred_direction === initial.direction
+      ? "fixed"
+      : "both";
+  });
   const [type, setType] = useState(
-    searchParams.get("mode") === "difficult" ? "difficult" : "random",
+    repeat?.type ??
+      (searchParams.get("mode") === "difficult" ? "difficult" : "random"),
   );
   const linkedCollectionIds = useMemo(
     () => (searchParams.get("collection") || "").split(",").filter(Boolean),
     [searchParams],
   );
-  const emptyFilters = {
-    collection_ids: linkedCollectionIds,
-    word_types: [],
-  };
-  const [filters, setFilters] = useState(emptyFilters);
+  const emptyFilters = { collection_ids: [], word_types: [] };
+  const [scope, setScope] = useState(
+    repeat?.scope ?? (linkedCollectionIds.length ? "collections" : "all"),
+  );
+  const [filters, setFilters] = useState(
+    repeat?.filters ?? { ...emptyFilters, collection_ids: linkedCollectionIds },
+  );
 
   const availablePairs = useQuery({
     queryKey: ["practice-available-pairs"],
@@ -409,11 +516,9 @@ function Setup({
     availableCollections.some((collection) => collection.id === id),
   );
   const collectionSelectionUnavailable =
-    (type === "category" || linkedCollectionIds.length > 0) &&
-    filters.collection_ids.length > 0 &&
-    selectedCollections.length === 0;
-  const filterError = type === "category" && collections.isError;
-  const filterLoading = type === "category" && collections.isPending;
+    scope === "collections" && selectedCollections.length === 0;
+  const filterError = scope === "collections" && collections.isError;
+  const filterLoading = scope === "collections" && collections.isPending;
   const changeFilter = (key, value) =>
     setFilters((current) => ({ ...current, [key]: value }));
 
@@ -425,32 +530,24 @@ function Setup({
     setPair(nextPair);
     setDirection(nextDirection);
     setSelectionLocked(true);
-    rememberPracticeSelection(nextPair, nextDirection);
-    setFilters((current) => ({
-      ...current,
-      collection_ids: current.collection_ids.filter((id) =>
-        (collections.data || []).some(
-          (collection) => collection.id === id && collectionPair(collection) === nextPair,
-        ),
+    rememberPracticeSelection(nextPair, nextDirection, directionMode);
+    const collectionIds = selectedCollections.filter((id) =>
+      (collections.data || []).some(
+        (collection) =>
+          collection.id === id && collectionPair(collection) === nextPair,
       ),
-    }));
+    );
+    changeFilter("collection_ids", collectionIds);
+    if (collectionIds.length === 0) setScope("all");
   }
 
-  function selectDirection(nextDirection) {
-    if (!isRegisteredDirection(nextDirection)) return;
-    const nextPair = practicePairForDirection(nextDirection);
+  function selectDirection(choice) {
+    const nextMode = choice === "both" ? "both" : "fixed";
+    const nextDirection = nextMode === "both" ? direction : choice;
+    setDirectionMode(nextMode);
     setDirection(nextDirection);
-    if (nextPair) setPair(nextPair);
     setSelectionLocked(true);
-    rememberPracticeSelection(nextPair || pair, nextDirection);
-    setFilters((current) => ({
-      ...current,
-      collection_ids: current.collection_ids.filter((id) =>
-        (collections.data || []).some(
-          (collection) => collection.id === id && collectionPair(collection) === nextPair,
-        ),
-      ),
-    }));
+    rememberPracticeSelection(pair, nextDirection, nextMode);
   }
 
   // Resolve implicit defaults against the pairs with eligible cards once both
@@ -462,13 +559,16 @@ function Setup({
     const preferredPair = isRegisteredDirection(preferred)
       ? practicePairForDirection(preferred)
       : null;
-    const eligibleCollections = (collections.data || []).filter((collection) =>
-      !collection.notebook_hidden &&
-      pairs.some((candidate) => candidate.key === collectionPair(collection)),
+    const eligibleCollections = (collections.data || []).filter(
+      (collection) =>
+        isMyCollection(collection) &&
+        pairs.some((candidate) => candidate.key === collectionPair(collection)),
     );
-    const requested = eligibleCollections.find(
-      (collection) => collection.id === linkedCollectionIds[0],
-    );
+    const requested =
+      scope === "collections" &&
+      eligibleCollections.find(
+        (collection) => collection.id === filters.collection_ids[0],
+      );
     if (!requested && selectedPair?.key === preferredPair) return;
     const linked = requested || eligibleCollections[0];
     const nextPair = collectionPair(requested) ||
@@ -487,20 +587,35 @@ function Setup({
     collections.data,
     collections.isPending,
     direction,
-    linkedCollectionIds,
+    filters.collection_ids,
     pairs,
+    scope,
     profile?.preferred_direction,
     selectedPair,
     selectionLocked,
   ]);
 
+  const showDifficultCount =
+    scope === "all" && filters.word_types.length === 0 && !!selectedPair;
   const difficult = useQuery({
-    queryKey: ["difficult-entries", profile?.id, direction],
-    queryFn: () =>
-      request(
-        `/api/profiles/${profile.id}/difficult-entries?direction=${direction}`,
-      ),
-    enabled: !!profile && type === "difficult",
+    queryKey: ["difficult-entries", profile?.id, direction, directionMode],
+    queryFn: async () => {
+      const directions =
+        directionMode === "both"
+          ? safePairDirections(...parsePairKey(pair))
+          : [direction];
+      const rows = await Promise.all(
+        directions.map((key) =>
+          request(
+            `/api/profiles/${profile.id}/difficult-entries?direction=${key}`,
+          ),
+        ),
+      );
+      return directionMode === "both"
+        ? new Set(rows.flat().map(({ entry }) => entry.id)).size
+        : rows[0].length;
+    },
+    enabled: !!profile && type === "difficult" && showDifficultCount,
     staleTime: 0,
     retry: false,
   });
@@ -509,7 +624,11 @@ function Setup({
     else if (difficult.error?.status === 404) onProfileUnavailable();
   }, [difficult.error, onLocked, onProfileUnavailable]);
   const [size, setSize] = useState(
-    String(profile ? (profile.default_session_size ?? "all") : 25),
+    String(
+      repeat
+        ? (repeat.size ?? "all")
+        : (profile?.default_session_size ?? "all"),
+    ),
   );
   const noEligiblePairs = availablePairs.isSuccess && pairs.length === 0;
   const selectedPairUnavailable =
@@ -519,14 +638,23 @@ function Setup({
       onSubmit={(e) => {
         e.preventDefault();
         if (!selectedPair || collectionSelectionUnavailable) return;
-        rememberPracticeSelection(pair, direction);
-        onStart(direction, size === "all" ? null : Number(size), type, {
-          ...filters,
-          collection_ids: selectedCollections,
+        rememberPracticeSelection(pair, direction, directionMode);
+        onStart({
+          pair,
+          direction,
+          directionMode,
+          type,
+          scope,
+          size: size === "all" ? null : Number(size),
+          filters: {
+            ...filters,
+            collection_ids: scope === "collections" ? selectedCollections : [],
+          },
         });
       }}
     >
       <div className="setup-pair">
+        <p className="setup-label" aria-hidden="true">{text.setupLanguagePair}</p>
         <PairPicker
           pairs={pairs}
           value={showCurrentPair ? pair : ""}
@@ -545,22 +673,120 @@ function Setup({
         />
         {(noEligiblePairs || selectedPairUnavailable) && (
           <p role="status" className="setup-pair-hint">
-            {text.setupNoPairs}
+            {text.setupNoPairs}{" "}
+            <Link to="/collections">{text.practiceCollections}</Link>
           </p>
         )}
       </div>
       <SetupOptions
+        legend={text.setupScope}
+        name="practice-scope"
+        value={scope}
+        onChange={setScope}
+        disabled={pending}
+        className="setup-scope-options"
+        options={[
+          {
+            value: "all",
+            label: showCurrentPair
+              ? text.setupAllMyPairCards.replace(
+                  "{pair}",
+                  selectedLanguages.map(languageLabel).join("–"),
+                )
+              : text.setupAllMyCards,
+          },
+          { value: "collections", label: text.setupSelectedCollections },
+        ]}
+      />
+      {scope === "collections" && (
+        <section
+          className="setup-filters"
+          aria-label={text.practiceCollections}
+        >
+          {filterLoading && <p role="status">{text.loadingCards}</p>}
+          {filterError && (
+            <div>
+              <p role="alert">{text.errors.request_failed}</p>
+              <button type="button" onClick={() => collections.refetch()}>
+                {text.retry}
+              </button>
+            </div>
+          )}
+          {!filterLoading &&
+            !filterError &&
+            availableCollections.length === 0 && (
+              <p role="status">{text.setupNoCollections}</p>
+            )}
+          <Choices
+            legend={text.practiceCollections}
+            disabled={pending || filterLoading || filterError}
+            options={availableCollections.map((collection) => ({
+              id: collection.id,
+              label: collectionLabel(collection, collectionCopy[language]),
+            }))}
+            selected={selectedCollections}
+            onChange={(values) => changeFilter("collection_ids", values)}
+          />
+        </section>
+      )}
+      <details
+        className="setup-filters"
+        open={repeat?.filters.word_types.length ? true : undefined}
+      >
+        <summary>{text.setupWordTypes}</summary>
+        <Choices
+          legend={text.setupWordTypes}
+          disabled={pending}
+          options={[
+            "noun",
+            "verb",
+            "adjective",
+            "adverb",
+            "expression",
+            "other",
+          ].map((id) => ({ id, label: text[id] }))}
+          selected={filters.word_types}
+          onChange={(values) => changeFilter("word_types", values)}
+        />
+        {(filters.word_types.length > 0 || selectedCollections.length > 0) && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={pending}
+            onClick={() => {
+              setScope("all");
+              setFilters(emptyFilters);
+            }}
+          >
+            {text.setupClearFilters}
+          </button>
+        )}
+      </details>
+      <SetupOptions
         legend={text.setupDirection}
         name="setup-direction"
-        value={direction}
+        value={directionMode === "both" ? "both" : direction}
         onChange={selectDirection}
-        disabled={pending}
+        disabled={pending || !registeredDirections.length}
         className="setup-direction-options"
-        options={registeredDirections.map((key) => ({
-          value: key,
-          label: directionLabel(key, languageLabel),
-        }))}
+        options={[
+          { value: "both", label: text.setupBothDirections },
+          ...registeredDirections.map((key) => ({
+            value: key,
+            label: directionLabel(key, languageLabel),
+          })),
+        ]}
       />
+      {registeredDirections.length > 0 && (
+        <p className="setup-mixed-hint">
+          {directionMode === "both"
+            ? text.setupBothDirectionsHint
+            : text.setupFixedDirectionHint.replace(
+                "{language}",
+                languageLabel(safeDirectionLanguages(direction)[0]),
+              )}
+        </p>
+      )}
       <SetupOptions
         legend={text.setupPracticeType}
         name="practice-type"
@@ -570,11 +796,6 @@ function Setup({
         className="setup-mode-grid"
         options={[
           { value: "random", label: text.setupRandomPractice, icon: Shuffle },
-          {
-            value: "category",
-            label: text.setupCategoryPractice,
-            icon: ListFilter,
-          },
           {
             value: "difficult",
             label: text.setupDifficultPractice,
@@ -586,59 +807,13 @@ function Setup({
       {type === "mixed" && (
         <p className="setup-mixed-hint">{text.mixedExplanation}</p>
       )}
-      {type === "category" && (
-        <section className="setup-filters" aria-label={text.filters}>
-          <p>{text.setupFilterHint}</p>
-          {filterLoading && <p role="status">{text.loadingCards}</p>}
-          {filterError && (
-            <div>
-              <p role="alert">{text.errors.request_failed}</p>
-              <button type="button" onClick={() => collections.refetch()}>
-                {text.retry}
-              </button>
-            </div>
-          )}
-          <Choices
-            legend={text.practiceCollections}
-            disabled={pending || filterLoading || filterError}
-            options={availableCollections.map((collection) => ({
-              id: collection.id,
-              label: collectionLabel(collection, collectionCopy[language]),
-            }))}
-            selected={selectedCollections}
-            onChange={(values) => changeFilter("collection_ids", values)}
-          />
-          <Choices
-            legend={text.setupWordTypes}
-            disabled={pending}
-            options={[
-              "noun",
-              "verb",
-              "adjective",
-              "adverb",
-              "expression",
-              "other",
-            ].map((id) => ({ id, label: text[id] }))}
-            selected={filters.word_types}
-            onChange={(values) => changeFilter("word_types", values)}
-          />
-          <button
-            type="button"
-            className="secondary"
-            disabled={pending}
-            onClick={() => setFilters(emptyFilters)}
-          >
-            {text.setupClearFilters}
-          </button>
-        </section>
-      )}
       {type === "difficult" && profile && (
         <section
           className="setup-difficult-info"
           aria-label={text.setupDifficultPractice}
         >
           <p>{text.difficultyExplanation}</p>
-          {difficult.isPending ? (
+          {!showDifficultCount ? null : difficult.isPending ? (
             <p role="status">{text.loadingCards}</p>
           ) : difficult.isError ? (
             <>
@@ -650,12 +825,12 @@ function Setup({
                 {text.retry}
               </button>
             </>
-          ) : difficult.isSuccess && difficult.data.length > 0 ? (
+          ) : difficult.isSuccess && difficult.data > 0 ? (
             <span className="setup-available-badge">
-              {(difficult.data.length === 1
+              {(difficult.data === 1
                 ? text.difficultAvailableOne
                 : text.difficultAvailable
-              ).replace("{count}", difficult.data.length)}
+              ).replace("{count}", difficult.data)}
             </span>
           ) : (
             <p role="status">{text.noDifficultEntries}</p>
@@ -680,7 +855,7 @@ function Setup({
             {error.code === "no_difficult_entries"
               ? text.noDifficultEntries
               : error.code === "no_matches"
-                ? type === "category"
+                ? scope === "collections" || filters.word_types.length
                   ? text.noCategoryMatches
                   : text.practiceScopeEmpty
                 : text.errors[error.code] || text.errors.request_failed}
@@ -750,40 +925,42 @@ function ActivePractice({
   onProfileUnavailable,
 }) {
   const [cards, setCards] = useState(() =>
-    session.cards.filter((c) => !c.skipped),
+    session.cards.filter((c) => !c.skipped && !c.reviewed),
   );
   const [skipped, setSkipped] = useState(() =>
-    session.cards.some((c) => c.skipped),
+    session.cards.some((c) => c.skipped && !c.reviewed),
   );
   const [position, setPosition] = useState(0);
-  const [direction, setDirection] = useState(session.direction);
   const [finished, setFinished] = useState(() =>
-    session.cards.every((c) => c.skipped),
+    session.cards.every((c) => c.skipped || c.reviewed),
   );
   const [busy, setBusy] = useState(false);
   const card = cards[position];
+  const reviewedCount = session.cards.filter((c) => c.reviewed).length;
+  useEffect(() => {
+    if (finished) storeActivePractice(null);
+  }, [finished]);
   return (
     <section className="practice-page">
       {skipped && <p role="status">{text.entrySkipped}</p>}
       {!finished && (
         <>
           <h1>
-            {session.type === "category"
-              ? text.categoryPractice
-              : session.type === "difficult"
-                ? text.difficultPractice
-                : session.type === "mixed"
-                  ? text.mixedPractice
-                  : text.randomPractice}
+            {session.type === "difficult"
+              ? text.difficultPractice
+              : session.type === "mixed"
+                ? text.mixedPractice
+                : text.randomPractice}
           </h1>
           <p>
-            {profile.display_name} · {position + 1} / {cards.length}
+            {profile.display_name} · {reviewedCount + position + 1} /{" "}
+            {reviewedCount + cards.length}
           </p>
           {session.requested_size !== null &&
-            cards.length < session.requested_size && (
+            cards.length + reviewedCount < session.requested_size && (
               <p role="status">
                 {text.shortage
-                  .replace("{count}", cards.length)
+                  .replace("{count}", cards.length + reviewedCount)
                   .replace("{size}", session.requested_size)}
               </p>
             )}
@@ -791,14 +968,7 @@ function ActivePractice({
             key={card.position}
             text={text}
             card={card}
-            direction={direction}
-            onDirection={(nextDirection) => {
-              setDirection(nextDirection);
-              rememberPracticeSelection(
-                practicePairForDirection(nextDirection),
-                nextDirection,
-              );
-            }}
+            initialDirection={card.direction || session.direction}
             post={post}
             sessionId={session.id}
             onLocked={onLocked}
@@ -830,6 +1000,7 @@ function ActivePractice({
           text={text}
           sessionId={session.id}
           direction={session.direction}
+          directionMode={session.direction_mode}
           onProfileUnavailable={onProfileUnavailable}
           onAgain={onAgain}
           onLocked={onLocked}
@@ -847,8 +1018,7 @@ const ratingControls = [
 function Flashcard({
   text,
   card,
-  direction,
-  onDirection,
+  initialDirection,
   post,
   sessionId,
   onLocked,
@@ -856,6 +1026,7 @@ function Flashcard({
   onSkipped,
   onBusy,
 }) {
+  const [direction, setDirection] = useState(initialDirection);
   const [revealed, setRevealed] = useState(false);
   const [pending, setPending] = useState(false);
   const [rating, setRating] = useState(null);
@@ -937,7 +1108,7 @@ function Flashcard({
         onChange={(value) => {
           if (inFlight.current || rating) return;
           gesture.reset();
-          onDirection(value);
+          setDirection(value);
           setRevealed(false);
           setError(null);
         }}
@@ -1049,6 +1220,7 @@ function Summary({
   text,
   sessionId,
   direction,
+  directionMode,
   onAgain,
   onLocked,
   onProfileUnavailable,
@@ -1073,6 +1245,9 @@ function Summary({
         <h1 ref={title} tabIndex={-1}>
           {text.sessionSummary}
         </h1>
+        {directionMode === "both" && (
+          <p>{practiceDirectionLabel(direction, true)}</p>
+        )}
         {summary.isSuccess && (
           <p className="summary-review-total">
             {(summary.data.total === 1

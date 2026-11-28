@@ -69,7 +69,6 @@ const server = setupServer(
       counts: { again: 0, hard: 0, easy: 0 },
       directions: [],
       units: [],
-      word_types: [],
       recent_session: null,
     }),
   ),
@@ -123,6 +122,7 @@ afterAll(() => server.close());
 afterEach(() => server.resetHandlers());
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   localStorage.setItem("notebook-language", "en");
   saves = [];
   fail = false;
@@ -145,12 +145,7 @@ test("keyboard reveal conceals hints and a failed save retries before advancing 
   await screen.findByText("Foteini");
   await user.click(screen.getByRole("button", { name: "Start practice" }));
   expect(await screen.findByText(/Only 1 cards/)).toBeInTheDocument();
-  expect(
-    screen.getByRole("option", { name: "Greek → Italian" }),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole("option", { name: "Italian → Greek" }),
-  ).toBeInTheDocument();
+  expect(screen.getByText("Greek → Italian")).toBeInTheDocument();
   expect(screen.queryByText("00 · Benvenuti")).not.toBeInTheDocument();
   expect(screen.getByText("Noun")).toBeInTheDocument();
   expect(screen.queryByText("la casa")).not.toBeInTheDocument();
@@ -167,7 +162,9 @@ test("keyboard reveal conceals hints and a failed save retries before advancing 
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(screen.getByText("la casa")).toBeInTheDocument();
   expect(screen.getByText("Selected rating: Hard")).toBeInTheDocument();
-  expect(screen.getByLabelText("Learning direction")).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Reverse this card" }),
+  ).toBeDisabled();
   expect(
     screen.getByRole("button", { name: "Finish and see summary" }),
   ).toBeDisabled();
@@ -200,7 +197,9 @@ test("switching direction retains the queue and requires a fresh reveal", async 
   expect(screen.getByRole("button", { name: "Hard" })).toBeDisabled();
   expect(screen.queryByText("το σπίτι")).not.toBeInTheDocument();
   expect(screen.queryByText("KA-za")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
+  await user.click(
+    screen.getByRole("button", { name: "Tap to reveal answer" }),
+  );
   await user.click(await screen.findByRole("button", { name: "Easy" }));
   expect(
     await screen.findByRole("heading", { name: "Session summary" }),
@@ -220,7 +219,7 @@ test("zero matches remain in setup with an explanation", async () => {
   await user.click(screen.getByRole("radio", { name: "All", exact: true }));
   await user.click(screen.getByRole("button", { name: "Start practice" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "The selected units have no eligible cards",
+    "No cards match your selection.",
   );
   expect(screen.getByRole("button", { name: "Start practice" })).toBeEnabled();
 });
@@ -270,7 +269,9 @@ test("Memory blank becomes available after revealing the answer", async () => {
   const memoryBlank = screen.getByRole("button", { name: "Memory blank" });
   expect(memoryBlank).toBeDisabled();
 
-  await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
+  await user.click(
+    screen.getByRole("button", { name: "Tap to reveal answer" }),
+  );
   expect(await screen.findByText("la casa")).toBeVisible();
   expect(saves).toEqual([]);
   expect(memoryBlank).toBeEnabled();
@@ -300,12 +301,16 @@ test("a lost reveal can be retried before saving Memory blank and retrying a los
   await user.click(
     await screen.findByRole("button", { name: "Start practice" }),
   );
-  await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
+  await user.click(
+    screen.getByRole("button", { name: "Tap to reveal answer" }),
+  );
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(screen.queryByText("la casa")).not.toBeInTheDocument();
   expect(saves).toEqual([]);
 
-  await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
+  await user.click(
+    screen.getByRole("button", { name: "Tap to reveal answer" }),
+  );
   expect(await screen.findByText("la casa")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Memory blank" }));
   expect(await screen.findByRole("alert")).toBeInTheDocument();
@@ -342,7 +347,9 @@ test("ratings stay disabled while reveal or review is saving", async () => {
   await user.click(await screen.findByRole("button", { name: "Hard" }));
   expect(await screen.findByText(copy.en.savingAnswer)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Hard" })).toBeDisabled();
-  expect(screen.getByLabelText("Learning direction")).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Reverse this card" }),
+  ).toBeDisabled();
   expect(
     screen.getByRole("button", { name: "Finish and see summary" }),
   ).toBeDisabled();
@@ -414,7 +421,9 @@ test("a lost response retries the selected review before switching the remaining
   await chooseDirection(user, "italian_to_greek");
   expect(screen.queryByText("το βιβλίο")).not.toBeInTheDocument();
   expect(screen.getByText("il libro")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
+  await user.click(
+    screen.getByRole("button", { name: "Tap to reveal answer" }),
+  );
   await user.click(await screen.findByRole("button", { name: "Easy" }));
   expect(
     await screen.findByRole("heading", { name: "Session summary" }),
@@ -456,9 +465,10 @@ test("category practice combines selections, explains shortages and reaches summ
   const user = userEvent.setup();
   await screen.findByText("Foteini");
   await user.click(
-    screen.getByRole("radio", { name: "With filters", exact: true }),
+    screen.getByRole("radio", { name: "Selected collections", exact: true }),
   );
   await user.click(await screen.findByLabelText("00 — Benvenuti"));
+  await user.click(screen.getByText("Card type", { selector: "summary" }));
   await user.click(screen.getByLabelText("Noun"));
   await user.click(screen.getByLabelText("Verb"));
   expect(screen.queryByRole("group", { name: "Tags" })).not.toBeInTheDocument();
@@ -466,11 +476,13 @@ test("category practice combines selections, explains shortages and reaches summ
   await user.click(screen.getByRole("radio", { name: "10", exact: true }));
   await user.click(screen.getByRole("button", { name: "Start practice" }));
   expect(
-    await screen.findByRole("heading", { name: "Category practice" }),
+    await screen.findByRole("heading", { name: "Random practice" }),
   ).toBeInTheDocument();
   expect(screen.getByText(/Only 1 cards/)).toBeInTheDocument();
   expect(screen.getByText("la casa")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
+  await user.click(
+    screen.getByRole("button", { name: "Tap to reveal answer" }),
+  );
   await user.click(await screen.findByRole("button", { name: "Hard" }));
   expect(
     await screen.findByRole("heading", { name: "Session summary" }),
@@ -493,9 +505,8 @@ test("empty category selections offer clear filters and library actions", async 
   openPractice();
   const user = userEvent.setup();
   await screen.findByText("Foteini");
-  await user.click(
-    screen.getByRole("radio", { name: "With filters", exact: true }),
-  );
+  await user.click(screen.getByText("Card type", { selector: "summary" }));
+  await user.click(screen.getByLabelText("Noun"));
   await user.click(screen.getByRole("button", { name: "Start practice" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Clear filters");
   expect(screen.getByRole("link", { name: "Vocabulary" })).toHaveAttribute(
@@ -625,7 +636,9 @@ test.each(["reveal", "reviews"])(
     expect(
       screen.getByRole("button", { name: "Finish and see summary" }),
     ).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
+    await user.click(
+      screen.getByRole("button", { name: "Tap to reveal answer" }),
+    );
     await user.click(await screen.findByRole("button", { name: "Easy" }));
     expect(
       await screen.findByRole("heading", { name: "Session summary" }),
@@ -700,7 +713,9 @@ test("mixed setup follows the reveal, review and summary journey", async () => {
     size: null,
     mode: "mixed",
   });
-  await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
+  await user.click(
+    screen.getByRole("button", { name: "Tap to reveal answer" }),
+  );
   await user.click(screen.getByRole("button", { name: "Easy" }));
   expect(
     await screen.findByRole("heading", { name: "Session summary" }),
@@ -718,10 +733,7 @@ async function chooseDirection(user, value) {
       }),
     );
   } else {
-    await user.selectOptions(
-      screen.getByLabelText("Learning direction"),
-      value,
-    );
+    await user.click(screen.getByRole("button", { name: "Reverse this card" }));
   }
 }
 
@@ -772,7 +784,7 @@ test("setup uses owned profile defaults and never submits hidden tags", async ()
     screen.getByRole("radio", { name: "Greek → Italian", exact: true }),
   ).toBeChecked();
   await user.click(
-    screen.getByRole("radio", { name: "With filters", exact: true }),
+    screen.getByRole("radio", { name: "Selected collections", exact: true }),
   );
   await user.click(await screen.findByLabelText("00 — Benvenuti"));
   await user.click(screen.getByRole("radio", { name: "10", exact: true }));
@@ -787,7 +799,6 @@ test("setup uses owned profile defaults and never submits hidden tags", async ()
     direction: "greek_to_italian",
     size: 10,
     collection_ids: ["u"],
-    word_types: [],
   });
   expect(submissions).toBe(1);
   expect(tagRequests).toBe(0);
@@ -931,10 +942,14 @@ test("visible collections can be selected directly without profile assignment", 
   openPractice();
   const user = userEvent.setup();
   await user.click(
-    await screen.findByRole("radio", { name: "With filters", exact: true }),
+    await screen.findByRole("radio", {
+      name: "Selected collections",
+      exact: true,
+    }),
   );
   expect(await screen.findByLabelText("00 — Benvenuti")).toBeInTheDocument();
   await user.click(screen.getByLabelText("01 — Un nuovo inizio"));
+  await user.click(screen.getByText("Card type", { selector: "summary" }));
   await user.click(screen.getByLabelText("Noun"));
   expect(
     screen.queryByRole("link", { name: "Practice units" }),
@@ -1307,7 +1322,10 @@ test("practice labels saved public Collections and drops a withdrawn selection",
   );
   const user = userEvent.setup();
   await user.click(
-    await screen.findByRole("radio", { name: "With filters", exact: true }),
+    await screen.findByRole("radio", {
+      name: "Selected collections",
+      exact: true,
+    }),
   );
   const selection = await screen.findByRole("checkbox", {
     name: "Greetings · By Alba",
@@ -1415,11 +1433,19 @@ test("the pair picker searches language codes and native names with the keyboard
 });
 
 test("a valid stored non-legacy RTL selection is not reset by the profile default", async () => {
-  server.use(http.get("*/api/practice/available-pairs", () =>
-    HttpResponse.json({ pairs: [{
-      key: "ar-fa", languages: ["ar", "fa"], directions: ["ar_to_fa", "fa_to_ar"],
-    }] }),
-  ));
+  server.use(
+    http.get("*/api/practice/available-pairs", () =>
+      HttpResponse.json({
+        pairs: [
+          {
+            key: "ar-fa",
+            languages: ["ar", "fa"],
+            directions: ["ar_to_fa", "fa_to_ar"],
+          },
+        ],
+      }),
+    ),
+  );
   localStorage.setItem(
     "lexi-practice-selection",
     JSON.stringify({ pair: "ar-fa", direction: "fa_to_ar" }),
@@ -1439,12 +1465,16 @@ test("a valid stored non-legacy RTL selection is not reset by the profile defaul
 test("an unavailable stored pair falls back without overwriting the preference", async () => {
   const preferred = JSON.stringify({ pair: "da-en", direction: "en_to_da" });
   localStorage.setItem("lexi-practice-selection", preferred);
-  server.use(http.get("*/api/practice/available-pairs", () =>
-    HttpResponse.json({ pairs: availablePairs.pairs.slice(0, 1) }),
-  ));
+  server.use(
+    http.get("*/api/practice/available-pairs", () =>
+      HttpResponse.json({ pairs: availablePairs.pairs.slice(0, 1) }),
+    ),
+  );
   openPractice();
   await waitFor(() =>
-    expect(screen.getByRole("radio", { name: "Greek → Italian" })).toBeChecked(),
+    expect(
+      screen.getByRole("radio", { name: "Greek → Italian" }),
+    ).toBeChecked(),
   );
   expect(screen.queryByRole("radio", { name: "English → Danish" })).toBeNull();
   expect(localStorage.getItem("lexi-practice-selection")).toBe(preferred);
@@ -1468,7 +1498,9 @@ test("a fresh learner starts on the accessible collection when the profile defau
   );
   openPractice();
   await waitFor(() =>
-    expect(screen.getByRole("radio", { name: "English → Danish" })).toBeChecked(),
+    expect(
+      screen.getByRole("radio", { name: "English → Danish" }),
+    ).toBeChecked(),
   );
   expect(screen.getByRole("button", { name: "Start practice" })).toBeEnabled();
 });
@@ -1486,9 +1518,13 @@ test("pair availability exposes localized loading, error and empty states", asyn
   await user.click(pair);
   expect(await screen.findByText(copy.en.setupLoadingPairs)).toBeVisible();
   await waitFor(() =>
-    expect(screen.queryByText(copy.en.setupLoadingPairs)).not.toBeInTheDocument(),
+    expect(
+      screen.queryByText(copy.en.setupLoadingPairs),
+    ).not.toBeInTheDocument(),
   );
-  expect(within(screen.getByRole("listbox")).getByText(copy.en.setupNoPairs)).toBeVisible();
+  expect(
+    within(screen.getByRole("listbox")).getByText(copy.en.setupNoPairs),
+  ).toBeVisible();
   expect(screen.getByRole("button", { name: "Start practice" })).toBeDisabled();
 });
 
@@ -1547,7 +1583,7 @@ test("collection filters follow the unordered pair and clear incompatible choice
   const user = userEvent.setup();
   await screen.findByText("Foteini");
   await user.click(
-    screen.getByRole("radio", { name: "With filters", exact: true }),
+    screen.getByRole("radio", { name: "Selected collections", exact: true }),
   );
   expect(await screen.findByLabelText("Danish")).toBeInTheDocument();
   expect(screen.queryByLabelText("Legacy")).not.toBeInTheDocument();
@@ -1556,18 +1592,22 @@ test("collection filters follow the unordered pair and clear incompatible choice
   const pair = screen.getByRole("combobox", { name: "Language pair" });
   await user.click(pair);
   await user.type(pair, "Greek");
-  await user.click(await screen.findByRole("option", { name: /Greek ↔ Italian/ }));
+  await user.click(
+    await screen.findByRole("option", { name: /Greek ↔ Italian/ }),
+  );
   await user.click(screen.getByRole("button", { name: "Start practice" }));
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(payload.direction).toBe("greek_to_italian");
-  expect(payload.collection_ids).toEqual([]);
+  expect(payload.collection_ids).toBeUndefined();
 });
 
 test("difficult and mixed modes carry the selected generic pair direction", async () => {
   const payloads = [];
   server.use(
     http.get("*/api/profiles/f/difficult-entries", () =>
-      HttpResponse.json([{ id: "e", source_text: "house", target_text: "hus" }]),
+      HttpResponse.json([
+        { id: "e", source_text: "house", target_text: "hus" },
+      ]),
     ),
     http.post("*/api/sessions", async ({ request }) => {
       payloads.push(await request.json());
@@ -1610,35 +1650,38 @@ test("difficult and mixed modes carry the selected generic pair direction", asyn
 });
 
 test("summary rows use each review's direction, not the session's initial direction", async () => {
-  const { user, panel } = await completeWithSummary({
-    total: 2,
-    counts: { again: 1, hard: 1, easy: 0 },
-    remembered: 0,
-    needs_practice: [
-      {
-        id: "forward",
-        direction: "en_to_da",
-        snapshot: {
-          source_language: "en",
-          target_language: "da",
-          source_text: "house",
-          target_text: "hus",
+  const { user, panel } = await completeWithSummary(
+    {
+      total: 2,
+      counts: { again: 1, hard: 1, easy: 0 },
+      remembered: 0,
+      needs_practice: [
+        {
+          id: "forward",
+          direction: "en_to_da",
+          snapshot: {
+            source_language: "en",
+            target_language: "da",
+            source_text: "house",
+            target_text: "hus",
+          },
+          rating: "again",
         },
-        rating: "again",
-      },
-      {
-        id: "reverse",
-        direction: "da_to_en",
-        snapshot: {
-          source_language: "en",
-          target_language: "da",
-          source_text: "house",
-          target_text: "hus",
+        {
+          id: "reverse",
+          direction: "da_to_en",
+          snapshot: {
+            source_language: "en",
+            target_language: "da",
+            source_text: "house",
+            target_text: "hus",
+          },
+          rating: "hard",
         },
-        rating: "hard",
-      },
-    ],
-  }, "en");
+      ],
+    },
+    "en",
+  );
   const toggle = within(panel).getByText("A little more practice · 2 cards");
   await user.click(toggle);
   const rows = within(toggle.closest("details")).getAllByRole("listitem");
@@ -1654,9 +1697,84 @@ test("a pair-only URL resolves an explicit registered direction without a Base/L
     await screen.findByRole("combobox", { name: "Language pair" }),
   ).toHaveValue("Danish ↔ English");
   expect(
-    screen.getByRole("radio", { name: "Danish → English", exact: true }),
+    screen.getByRole("radio", { name: "Both directions", exact: true }),
   ).toBeChecked();
   expect(
     screen.queryByRole("radio", { name: "Greek → Italian", exact: true }),
   ).not.toBeInTheDocument();
+});
+
+test("Both directions resumes the first unreviewed card and keeps its setup for Practice Again", async () => {
+  const path = "/practice?pair=da-en";
+  const group = {
+    id: "danish",
+    name: "Danish basics",
+    source_language: "en",
+    target_language: "da",
+  };
+  const cards = [
+    ["en_to_da", "house", "hus"],
+    ["en_to_da", "book", "bog"],
+    ["da_to_en", "dog", "hund"],
+  ].map(([direction, source_text, target_text], position) => ({
+    position,
+    direction,
+    snapshot: {
+      source_language: "en",
+      target_language: "da",
+      source_text,
+      target_text,
+    },
+  }));
+  const session = {
+    id: "s",
+    profile_id: "f",
+    requested_size: 25,
+    direction: "da_to_en",
+    direction_mode: "both",
+    cards,
+  };
+  let payload;
+  server.use(
+    http.get("*/api/collections", () => HttpResponse.json([group])),
+    http.post("*/api/sessions", async ({ request }) => {
+      payload = await request.json();
+      return HttpResponse.json(session, { status: 201 });
+    }),
+    http.get("*/api/sessions/s", () => HttpResponse.json({
+      ...session,
+      cards: [{ ...cards[0], reviewed: true }, ...cards.slice(1)],
+    })),
+  );
+
+  const view = openPractice(path);
+  const user = userEvent.setup();
+  expect(await screen.findByRole("radio", { name: "Both directions" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "All my Danish–English cards" })).toBeChecked();
+  await user.click(screen.getByRole("radio", { name: "Selected collections" }));
+  await user.click(await screen.findByRole("checkbox", { name: "Danish basics" }));
+  await user.click(screen.getByRole("radio", { name: "Mixed practice" }));
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  expect(payload).toMatchObject({
+    direction_mode: "both", collection_ids: ["danish"], mode: "mixed",
+  });
+  expect(await screen.findByText("house")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Reverse this card" }));
+  expect(screen.getByText("hus")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
+  await user.click(screen.getByRole("button", { name: "Easy" }));
+  expect(await screen.findByText("book")).toBeInTheDocument();
+  expect(saves).toEqual([{ direction: "da_to_en", rating: "easy" }]);
+
+  view.unmount();
+  openPractice(path);
+  expect(await screen.findByText("book")).toBeInTheDocument();
+  expect(screen.getByText(/2 \/ 3/)).toBeInTheDocument();
+  expect(screen.queryByText("house")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Finish and see summary" }));
+  expect(await screen.findByText("Danish ↔ English")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Practice Again" }));
+  expect(await screen.findByRole("radio", { name: "Both directions" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "Mixed practice" })).toBeChecked();
+  expect(await screen.findByRole("checkbox", { name: "Danish basics" })).toBeChecked();
 });
