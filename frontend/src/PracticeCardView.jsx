@@ -107,14 +107,13 @@ export default function PracticeCardView({
     return languageOfField(field) || answerLanguage;
   }
   return (
-    <div className="flashcard" ref={cardRef}>
+    <div className="flashcard" ref={cardRef} {...gestureProps}>
       <div className="card-metadata">
         {entry.word_type && <span>{text[entry.word_type]}</span>}
       </div>
       <p
         {...languageTextProps(promptLanguage)}
         className="card-prompt"
-        {...(revealed ? gestureProps : undefined)}
       >
         {sides.prompt}
       </p>
@@ -123,7 +122,6 @@ export default function PracticeCardView({
         <div className="card-answer">
           <h2
             {...languageTextProps(answerLanguage)}
-            {...gestureProps}
             ref={answerRef}
             tabIndex={answerRef ? 0 : undefined}
             onKeyDown={onAnswerKeyDown}

@@ -934,72 +934,70 @@ function Flashcard({
           setError(null);
         }}
       />
-      <PracticeCardView
-        entry={entry}
-        text={text}
-        direction={direction}
-        revealed={revealed}
-        answerRef={answer}
-        cardRef={gesture.cardRef}
-        gestureProps={revealed ? gesture.surfaceProps : undefined}
-        onAnswerKeyDown={(event) => {
-          if (
-            pending ||
-            rating ||
-            event.altKey ||
-            event.ctrlKey ||
-            event.metaKey ||
-            event.shiftKey ||
-            event.repeat
-          )
-            return;
-          const control = ratingControls.find(
-            ({ shortcut }) => shortcut === event.key,
-          );
-          if (!control) return;
-          event.preventDefault();
-          void save(control.value);
-        }}
-        ratingHint={
-          revealed && (
-            <>
-              <p
-                id="practice-swipe-hint"
-                className="practice-swipe-hint"
-                {...gesture.surfaceProps}
-              >
-                {text.swipeToRate}
-              </p>
-              {ratingControls.map(({ value, Icon }) => (
-                <span
-                  className="practice-rating-stamp"
-                  data-rating={value}
-                  key={value}
-                  aria-hidden="true"
-                >
-                  <Icon size={14} /> {text[value]}
-                </span>
-              ))}
-            </>
-          )
-        }
-      >
-        {!revealed && (
-          <button
-            ref={revealButton}
-            type="button"
-            className="practice-reveal"
-            disabled={pending}
-            {...gesture.surfaceProps}
-            onClick={(event) => {
-              if (gesture.canReveal(event)) void reveal();
-            }}
-          >
-            <Hand size={16} aria-hidden="true" />
-            {pending ? text.revealingAnswer : text.tapToReveal}
-          </button>
-        )}
-      </PracticeCardView>
+      <div className="practice-card-stage">
+        <PracticeCardView
+          entry={entry}
+          text={text}
+          direction={direction}
+          revealed={revealed}
+          answerRef={answer}
+          cardRef={gesture.cardRef}
+          gestureProps={revealed ? gesture.surfaceProps : undefined}
+          onAnswerKeyDown={(event) => {
+            if (
+              pending ||
+              rating ||
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey ||
+              event.repeat
+            )
+              return;
+            const control = ratingControls.find(
+              ({ shortcut }) => shortcut === event.key,
+            );
+            if (!control) return;
+            event.preventDefault();
+            void save(control.value);
+          }}
+          ratingHint={
+            revealed && (
+              <>
+                <p id="practice-swipe-hint" className="practice-swipe-hint">
+                  {text.swipeToRate}
+                </p>
+                {ratingControls.map(({ value, Icon }) => (
+                  <span
+                    className="practice-rating-stamp"
+                    data-rating={value}
+                    key={value}
+                    aria-hidden="true"
+                  >
+                    <Icon size={14} /> {text[value]}
+                  </span>
+                ))}
+              </>
+            )
+          }
+        >
+          {!revealed && (
+            <button
+              ref={revealButton}
+              type="button"
+              className="practice-reveal"
+              disabled={pending}
+              {...gesture.surfaceProps}
+              onClick={(event) => {
+                if (gesture.canReveal(event)) void reveal();
+              }}
+            >
+              <Hand size={16} aria-hidden="true" />
+              {pending ? text.revealingAnswer : text.tapToReveal}
+            </button>
+          )}
+        </PracticeCardView>
+      </div>
 
       <div className="rating-buttons">
         {ratingControls.map(({ value, Icon, shortcut }) => (
