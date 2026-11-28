@@ -41,7 +41,10 @@ export const collectionCopy = {
     deletedCollection: "Collection deleted.",
     backToEdit: "Back to edit",
     deleteEffect:
-      "Deleting this collection removes its card references and sharing through this collection. Cards and learning history are kept. Cards shared only here will no longer be visible to other learners.",
+      "Your exclusive cards will be archived. Cards in other collections and cards owned by other learners will be kept. Practice history is preserved.",
+    deleteCounts: "Cards to archive: {removed}. Cards to keep: {preserved}.",
+    deletePublication:
+      "Sharing through this collection will end. Other valid sharing grants will still apply.",
     deleteCollection: "Delete collection",
     confirmDelete: "Yes, delete collection",
     allPairs: "All language pairs",
@@ -156,7 +159,10 @@ export const collectionCopy = {
     deletedCollection: "Η συλλογή διαγράφηκε.",
     backToEdit: "Πίσω στην επεξεργασία",
     deleteEffect:
-      "Η διαγραφή αφαιρεί τις αναφορές στις κάρτες και την κοινή χρήση μέσω αυτής της συλλογής. Οι κάρτες και το ιστορικό εξάσκησης διατηρούνται. Οι κάρτες που ήταν κοινόχρηστες μόνο εδώ δεν θα είναι πλέον ορατές σε άλλους μαθητές.",
+      "Οι κάρτες σας που υπάρχουν μόνο εδώ θα αρχειοθετηθούν. Οι κάρτες σε άλλες συλλογές και οι κάρτες άλλων μαθητών θα διατηρηθούν. Το ιστορικό εξάσκησης διατηρείται.",
+    deleteCounts: "Κάρτες προς αρχειοθέτηση: {removed}. Κάρτες που θα διατηρηθούν: {preserved}.",
+    deletePublication:
+      "Η κοινή χρήση μέσω αυτής της συλλογής θα λήξει. Άλλες έγκυρες άδειες κοινής χρήσης θα παραμείνουν σε ισχύ.",
     deleteCollection: "Διαγραφή συλλογής",
     confirmDelete: "Ναι, διαγραφή συλλογής",
     allPairs: "Όλα τα ζεύγη γλωσσών",
@@ -272,7 +278,10 @@ export const collectionCopy = {
     deletedCollection: "Raccolta eliminata.",
     backToEdit: "Torna alla modifica",
     deleteEffect:
-      "Eliminare la raccolta rimuove i riferimenti alle schede e la condivisione tramite questa raccolta. Le schede e lo storico di apprendimento vengono conservati. Le schede condivise solo qui non saranno più visibili agli altri studenti.",
+      "Le tue schede presenti solo qui verranno archiviate. Le schede in altre raccolte e quelle di altri studenti verranno conservate. Lo storico delle esercitazioni sarà conservato.",
+    deleteCounts: "Schede da archiviare: {removed}. Schede da conservare: {preserved}.",
+    deletePublication:
+      "La condivisione tramite questa raccolta terminerà. Le altre autorizzazioni di condivisione valide resteranno attive.",
     deleteCollection: "Elimina raccolta",
     confirmDelete: "Sì, elimina la raccolta",
     allPairs: "Tutte le coppie di lingue",

@@ -38,17 +38,17 @@ function open(language = "en", collections = [own]) {
   server.use(
     http.get("*/api/collections", () => HttpResponse.json(collections)),
   );
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <SharedCollections csrf="csrf" language={language} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 test("the page manages collections with direct practice links but no bulk selection", async () => {
@@ -266,13 +266,26 @@ test("delete is confirmed by name before the collection is removed", async () =>
   const user = userEvent.setup();
   let deleted = false;
   server.use(
+    http.get("*/api/collections/one/deletion-preview", () =>
+      HttpResponse.json({ removed: 2, preserved: 1 }),
+    ),
     http.delete("*/api/collections/one", ({ request }) => {
       expect(request.headers.get("X-CSRF-Token")).toBe("csrf");
       deleted = true;
       return new HttpResponse(null, { status: 204 });
     }),
   );
-  open();
+  const client = open();
+  const dependentQueries = [
+    ["vocabulary", 1],
+    ["progress", "profile"],
+    ["practice-available-pairs"],
+    ["difficult-entries", "profile", "el_to_it"],
+  ];
+  for (const key of dependentQueries) client.setQueryData(key, {});
+  server.use(
+    http.get("*/api/collections", () => HttpResponse.json(deleted ? [] : [own])),
+  );
   await user.click(
     await screen.findByRole("button", { name: "Edit collection" }),
   );
@@ -284,11 +297,19 @@ test("delete is confirmed by name before the collection is removed", async () =>
     name: "Delete collection · Greetings",
   });
   expect(dialog).toHaveTextContent(collectionCopy.en.deleteEffect);
+  expect(await within(dialog).findByRole("status")).toHaveTextContent(
+    "Cards to archive: 2. Cards to keep: 1.",
+  );
   expect(deleted).toBe(false);
   await user.click(
     within(dialog).getByRole("button", { name: "Yes, delete collection" }),
   );
-  await waitFor(() => expect(deleted).toBe(true));
+  await waitFor(() =>
+    expect(screen.queryByRole("heading", { name: own.name })).not.toBeInTheDocument(),
+  );
+  expect(deleted).toBe(true);
+  for (const key of dependentQueries)
+    expect(client.getQueryState(key).isInvalidated).toBe(true);
 });
 
 test("read-only collections have no edit or delete controls but can still be saved", async () => {

@@ -34,6 +34,9 @@ def difficult_progress(profile_id, direction):
     return select(LearningProgress).where(
         LearningProgress.profile_id == profile_id,
         LearningProgress.direction == direction,
+        LearningProgress.entry_id.in_(
+            select(VocabularyEntry.id).where(VocabularyEntry.archived_at.is_(None))
+        ),
         LearningProgress.reviews > 0,
         LearningProgress.weight > 0,
         LearningProgress.weighted_sum >= 0.5 * LearningProgress.weight,

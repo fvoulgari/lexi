@@ -256,6 +256,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
       "difficult-entries",
       "progress-difficult",
       "practice-summary",
+      "practice-available-pairs",
     ]) {
       client.invalidateQueries({ queryKey: [key] });
     }
@@ -292,6 +293,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
       "difficult-entries",
       "progress-difficult",
       "practice-summary",
+      "practice-available-pairs",
     ])
       await client.invalidateQueries({ queryKey: [key] });
   }

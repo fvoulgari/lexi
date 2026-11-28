@@ -38,7 +38,7 @@ def test_reviewed_entry_archive_preserves_reviews_and_stats(logged_in):
     stats = logged_in.get(f"/api/profiles/{profile}/progress").json()
     assert stats["total_reviews"] == 1
     assert stats["entries_practised"] == 1
-    assert stats["difficult_entries"] == 1
+    assert stats["difficult_entries"] == 0
     assert stats["recent_session"]["total_reviews"] == 1
     assert len(logged_in.get(f"/api/profiles/{profile}/learning-records").json()) == 1
     assert logged_in.get(f"/api/sessions/{session['id']}/summary").json()["total"] == 1

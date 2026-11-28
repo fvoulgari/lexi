@@ -7,6 +7,7 @@ import { copy } from "./copy.js";
 import { practiceUrlForCollection } from "./practice-links.js";
 import CsvDialog from "./CsvDialog.jsx";
 import Import from "./Import.jsx";
+import CollectionDeletionDetails from "./CollectionDeletionDetails.jsx";
 import PublicationDialog from "./PublicationDialog.jsx";
 import {
   LEGACY_PAIR,
@@ -70,7 +71,19 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
       }),
     onSuccess: async () => {
       await Promise.all(
-        ["collections", "vocabulary", "progress"].map((key) =>
+        [
+          "collections",
+          "vocabulary",
+          "progress",
+          "collection-cards",
+          "collection-search",
+          "collection-progress",
+          "practice-available-pairs",
+          "difficult-entries",
+          "progress-difficult",
+          "practice-summary",
+          "collection-deletion-preview",
+        ].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),
         ),
       );
@@ -129,8 +142,8 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
     setTab("mine");
     setNotice(t.savedCollection);
     await Promise.all(
-      ["collections", "vocabulary", "progress"].map((key) =>
-        client.invalidateQueries({ queryKey: [key] }),
+      ["collections", "vocabulary", "progress", "practice-available-pairs"].map(
+        (key) => client.invalidateQueries({ queryKey: [key] }),
       ),
     );
     // An initial collections request may still be in flight; refetch after it
@@ -283,7 +296,7 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
               <h3 id={`delete-collection-${edited.id}`}>
                 {t.deleteCollection} · {edited.name}
               </h3>
-              <p>{t.deleteEffect}</p>
+              <CollectionDeletionDetails collection={edited} text={t} />
               <div className="collection-actions">
                 <button
                   type="button"

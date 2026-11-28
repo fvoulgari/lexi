@@ -47,6 +47,7 @@ from app.models import (
     VocabularyEntry,
 )
 from app.schemas import Direction, EntryText, GrammarFields, TagOutput, WordType
+from app.vocabulary_deletion import archive_entries
 
 
 class CollectionBody(BaseModel):
@@ -482,10 +483,60 @@ def collection_router(sessions, gate):
             collection.title = body.name.strip()
             return output(db, collection)
 
+    def owned_collection_cards(collection):
+        return select(VocabularyEntry).where(
+            VocabularyEntry.owner_account_id == collection.owner_account_id,
+            VocabularyEntry.id.in_(
+                select(CollectionEntry.entry_id).where(
+                    CollectionEntry.collection_id == collection.id
+                )
+            ),
+        ).execution_options(unscoped=True)
+
+    def exclusive_cards(db, collection):
+        return list(db.scalars(owned_collection_cards(collection).where(
+            VocabularyEntry.archived_at.is_(None),
+            ~select(CollectionEntry.entry_id).where(
+                CollectionEntry.entry_id == VocabularyEntry.id,
+                CollectionEntry.collection_id != collection.id,
+            ).exists()
+        )))
+
+    @router.get("/{collection_id}/deletion-preview")
+    def deletion_preview(collection_id: UUID):
+        with sessions() as db:
+            collection = find(db, collection_id)
+            if collection.owner_account_id != current_account().id:
+                raise HTTPException(403, "Only the collection creator can change it.")
+            removed = len(exclusive_cards(db, collection))
+            total = db.scalar(
+                select(func.count(VocabularyEntry.id))
+                .join(CollectionEntry, CollectionEntry.entry_id == VocabularyEntry.id)
+                .where(CollectionEntry.collection_id == collection.id)
+            )
+            return {"removed": removed, "preserved": max(0, total - removed)}
+
     @router.delete("/{collection_id}", status_code=204, dependencies=writes)
     def remove(collection_id: UUID):
         with sessions.begin() as db:
-            db.delete(find(db, collection_id, True))
+            collection = find(db, collection_id, True)
+            # Take card locks in UUID order before checking other memberships.
+            # A concurrent add locks its target card before inserting a reference.
+            db.scalars(
+                owned_collection_cards(collection)
+                .order_by(VocabularyEntry.id)
+                .with_for_update(of=VocabularyEntry)
+            ).all()
+            archive_entries(exclusive_cards(db, collection))
+            db.execute(
+                update(VocabularyEntry)
+                .where(
+                    VocabularyEntry.owner_account_id == collection.owner_account_id,
+                    VocabularyEntry.source_collection_id == collection.id,
+                )
+                .values(source_collection_id=None)
+            )
+            db.delete(collection)
 
     @router.get("/{collection_id}/entries")
     def entries(collection_id: UUID):

@@ -18,5 +18,11 @@ def delete_entries(db, ids):
     )
     for entry in entries:
         require_write(entry)
+    archive_entries(entries)
+
+
+def archive_entries(entries):
+    archived_at = datetime.now(timezone.utc)
     for entry in entries:
-        entry.archived_at = datetime.now(timezone.utc)
+        if entry.archived_at is None:
+            entry.archived_at = archived_at
