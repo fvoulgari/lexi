@@ -80,6 +80,15 @@ def test_last_collection_archives_exclusive_cards_but_keeps_history(
         == 409
     )
 
+    empty = collection(client, "Empty", "da", "en")
+    empty_path = f"/api/collections/{empty['id']}"
+    assert client.get(f"{empty_path}/deletion-preview").json() == {
+        "removed": 0,
+        "preserved": 0,
+    }
+    assert client.delete(empty_path, headers=H).status_code == 204
+    assert pairs() == []
+
     replacement = collection(client, "Reimport", "da", "en")
     card(client, replacement)
     assert set(pairs()[0]["directions"]) == {"da_to_en", "en_to_da"}
