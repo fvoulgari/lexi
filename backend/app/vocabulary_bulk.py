@@ -9,6 +9,7 @@ from app.access import current_account, require_write
 from app.filters import vocabulary_conditions
 from app.languages import pair_mismatch_message, same_pair
 from app.models import Collection, CollectionEntry, VocabularyEntry
+from app.notebook import sync_collection_card
 from app.schemas import VocabularyBulk, WordType
 from app.vocabulary_deletion import delete_entries
 
@@ -141,6 +142,7 @@ def vocabulary_bulk_router(sessions, gate):
                             )
                         )
                         position += 1
+                    sync_collection_card(db, collection, entry.id)
             elif body.action == "move":
                 raise HTTPException(422, "Choose a Collection to add cards.")
             else:

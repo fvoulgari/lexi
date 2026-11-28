@@ -184,6 +184,13 @@ def test_archiving_shared_card_preserves_each_learner_history(
                     == 200
                 )
     signin(client)
+    assert client.delete(f"/api/vocabulary/{removed}", headers=csrf).status_code == 409
+    assert (
+        client.post(
+            f"/api/collections/{shared['id']}/unpublish", headers=csrf
+        ).status_code
+        == 200
+    )
     assert client.delete(f"/api/vocabulary/{removed}", headers=csrf).status_code == 200
     for subject in identities:
         signin(client, subject)
@@ -194,4 +201,6 @@ def test_archiving_shared_card_preserves_each_learner_history(
         assert stats["counts"] == {"again": 2, "hard": 0, "easy": 2}
         records = client.get(f"/api/profiles/{profile}/learning-records").json()
         assert {record["entry_id"] for record in records} == {removed, retained}
-        assert removed not in {c["entry_id"] for c in start(client).json()["cards"]}
+        assert removed not in {
+            c["entry_id"] for c in start(client).json().get("cards", [])
+        }

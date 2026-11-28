@@ -25,22 +25,25 @@ from app.models import (
     Tag,
     VocabularyEntry,
 )
+from app.notebook import collection_hidden, personal_vocabulary
 from app.registry import get_registry
 from app.schemas import RevealCard, ReviewCard, SessionCreate, VocabularyOutput
 
 
-def difficult_progress(profile_id, direction):
+def difficult_progress(profile_id, direction=None):
     """Eligibility uses accepted reviews only, with no time-based decay."""
-    return select(LearningProgress).where(
+    query = select(LearningProgress).where(
         LearningProgress.profile_id == profile_id,
-        LearningProgress.direction == direction,
         LearningProgress.entry_id.in_(
-            select(VocabularyEntry.id).where(VocabularyEntry.archived_at.is_(None))
+            select(VocabularyEntry.id).where(personal_vocabulary())
         ),
         LearningProgress.reviews > 0,
         LearningProgress.weight > 0,
         LearningProgress.weighted_sum >= 0.5 * LearningProgress.weight,
     )
+    if direction is not None:
+        query = query.where(LearningProgress.direction == direction)
+    return query
 
 
 def practice_availability_router(sessions, gate):
@@ -62,6 +65,7 @@ def practice_availability_router(sessions, gate):
                     VocabularyEntry.target_language.label("target"),
                     func.count(VocabularyEntry.id).label("card_count"),
                 )
+                .where(personal_vocabulary())
                 .group_by(
                     VocabularyEntry.source_language, VocabularyEntry.target_language
                 )
@@ -230,7 +234,8 @@ def practice_router(sessions, gate):
         visible_ids = set(
             db.scalars(
                 select(VocabularyEntry.id).where(
-                    VocabularyEntry.id.in_([c.entry_id for c in cards if c.entry_id])
+                    VocabularyEntry.id.in_([c.entry_id for c in cards if c.entry_id]),
+                    personal_vocabulary(),
                 )
             ).all()
         )
@@ -269,6 +274,7 @@ def practice_router(sessions, gate):
         with sessions.begin() as db:
             require_profile(db, body.profile_id)
             selection = select(VocabularyEntry).where(
+                personal_vocabulary(),
                 *category_conditions(
                     body.unit_ids, body.no_unit, body.word_types, body.tag_ids
                 ),
@@ -290,7 +296,10 @@ def practice_router(sessions, gate):
             if collection_ids:
                 collections = list(
                     db.scalars(
-                        select(Collection).where(Collection.id.in_(collection_ids))
+                        select(Collection).where(
+                            Collection.id.in_(collection_ids),
+                            ~collection_hidden(Collection.id, current_account().id),
+                        )
                     )
                 )
                 if len(collections) != len(collection_ids):
@@ -416,7 +425,7 @@ def practice_router(sessions, gate):
         entry = (
             db.scalar(
                 select(VocabularyEntry)
-                .where(VocabularyEntry.id == card.entry_id)
+                .where(VocabularyEntry.id == card.entry_id, personal_vocabulary())
                 .with_for_update(of=VocabularyEntry)
             )
             if card.entry_id

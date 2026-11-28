@@ -46,6 +46,7 @@ from app.grammar import (
 )
 from app.languages import card_languages, card_slots, pair, same_pair
 from app.models import Collection, CollectionEntry, Tag, VocabularyEntry
+from app.notebook import sync_collection_cards
 from app.registry import get_registry
 from app.schemas import TagCreate, UnitCreate, VocabularyCreate, VocabularyImport
 
@@ -498,6 +499,7 @@ def evaluate(db, rows, confirm, destination, collection, *, fixed_destination=Fa
         mapped_query = mapped_query.with_for_update()
     mapped = [] if fixed_destination else list(db.scalars(mapped_query))
     member_cache, positions, pending_metadata = {}, {}, {}
+    notebook_additions = {}
 
     def membership(target):
         if target.id not in member_cache:
@@ -722,6 +724,8 @@ def evaluate(db, rows, confirm, destination, collection, *, fixed_destination=Fa
                         )
                     )
                     positions[target.id] += 1
+            if confirm:
+                notebook_additions.setdefault(target, set()).add(reference.id)
         elif not errors:
             pair_key = normalized_language_pair(
                 row_languages, (entry.italian, entry.greek)
@@ -858,6 +862,7 @@ def evaluate(db, rows, confirm, destination, collection, *, fixed_destination=Fa
                                 )
                             )
                             positions[target.id] += 1
+                        notebook_additions.setdefault(target, set()).add(stored.id)
                         members.add(stored.id)
                     else:
                         members.add(marker)
@@ -891,6 +896,8 @@ def evaluate(db, rows, confirm, destination, collection, *, fixed_destination=Fa
                 "tags": names,
             }
         )
+    for target, ids in notebook_additions.items():
+        sync_collection_cards(db, target, ids)
     return {
         "destination_collection": {
             "id": str(collection.id),

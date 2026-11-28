@@ -345,6 +345,7 @@ export const copy = {
     skip: "Skip to content",
     libraryNote: "One word at a time.",
     errors: {
+      shared_card_archive_blocked: "This card is still shared or belongs to another learner’s collection.",
       bulk_selection_updated:
         "Unavailable or unauthorised cards were removed from the selection. Nothing was archived. Confirm to archive the remaining cards.",
       bulk_nothing_to_delete:
@@ -735,6 +736,7 @@ export const copy = {
     skip: "Μετάβαση στο περιεχόμενο",
     libraryNote: "Μια λέξη τη φορά.",
     errors: {
+      shared_card_archive_blocked: "Αυτή η κάρτα είναι ακόμη κοινόχρηστη ή βρίσκεται στη συλλογή άλλου μαθητή.",
       bulk_selection_updated:
         "Οι κάρτες με ιστορικό εξάσκησης ή που δεν υπάρχουν πλέον εξαιρέθηκαν από την επιλογή. Δεν διαγράφηκε καμία κάρτα. Επιβεβαίωσε για να διαγράψεις τις υπόλοιπες.",
       bulk_nothing_to_delete:
@@ -1130,6 +1132,7 @@ export const copy = {
     skip: "Vai al contenuto",
     libraryNote: "Una parola alla volta.",
     errors: {
+      shared_card_archive_blocked: "Questa scheda è ancora condivisa o appartiene alla raccolta di un altro studente.",
       bulk_selection_updated:
         "Le schede con ripassi o non più disponibili sono state escluse dalla selezione. Nessuna scheda è stata eliminata. Conferma per eliminare le rimanenti.",
       bulk_nothing_to_delete:

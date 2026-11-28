@@ -58,7 +58,11 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
   const pairs = availablePairs(all);
   const listed = all.filter(
     (c) =>
-      (tab === "mine" ? isMyCollection(c) : c.visibility === "published") &&
+      (tab === "mine"
+        ? isMyCollection(c)
+        : tab === "manage"
+          ? c.can_edit !== false
+          : c.visibility === "published") &&
       (!pairFilter ||
         pairKey(c.source_language, c.target_language) === pairFilter),
   );
@@ -213,7 +217,7 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
         </select>
       </label>
       <div className="collection-actions">
-        {["mine", "discover"].map((key) => (
+        {["mine", "discover", "manage"].map((key) => (
           <button
             key={key}
             aria-pressed={tab === key}
@@ -239,6 +243,9 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
             </p>
             <div className="collection-owner">
               {c.saved && <span className="audience-badge">{t.saved}</span>}
+              {c.notebook_hidden && (
+                <span className="audience-badge">{t.removedFromNotebook}</span>
+              )}
               {c.owner_name && <small>{collectionOwner(c, t)}</small>}
             </div>
             <div className="collection-actions">
@@ -268,10 +275,10 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
                     })
                   }
                 >
-                  {c.saved ? t.removeReference : t.saveReference}
+                  {c.saved ? t.removeFromNotebook : t.saveReference}
                 </button>
               )}
-              {c.card_count > 0 && (
+              {!c.notebook_hidden && c.card_count > 0 && (
                 <Link to={practiceUrlForCollection(c)}>
                   {t.practiseCollection}
                 </Link>
@@ -375,6 +382,26 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
                 >
                   {t.toolsImport}
                 </button>
+                {(edited.visibility === "published" || edited.notebook_hidden) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      act(
+                        {
+                          path: `/api/collections/${edited.id}/notebook-exclusion`,
+                          method: edited.notebook_hidden ? "DELETE" : "PUT",
+                        },
+                        () => {
+                          closeEditor();
+                          setTab(edited.notebook_hidden ? "mine" : "manage");
+                        },
+                      )
+                    }
+                  >
+                    {edited.notebook_hidden ? t.restoreToNotebook : t.removeFromNotebook}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="danger"

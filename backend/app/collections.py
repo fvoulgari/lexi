@@ -41,13 +41,22 @@ from app.models import (
     Collection,
     CollectionEntry,
     LearningProgress,
+    NotebookCollectionExclusion,
     Profile,
     SavedCollection,
     Tag,
     VocabularyEntry,
 )
+from app.notebook import (
+    active_membership,
+    collection_card_ids,
+    exclude_collection_cards,
+    excluded_card,
+    lock_notebook,
+    restore_cards,
+    sync_collection_card,
+)
 from app.schemas import Direction, EntryText, GrammarFields, TagOutput, WordType
-from app.vocabulary_deletion import archive_entries
 
 
 class CollectionBody(BaseModel):
@@ -272,7 +281,7 @@ def collection_router(sessions, gate):
             require_same_scope(entry, tag)
         entry.tags = tags
 
-    def output(db, collection, *, saved=False, owner_name=None):
+    def output(db, collection, *, saved=False, owner_name=None, notebook_hidden=False):
         accessible = cards(db, collection)
         references = list(
             db.scalars(
@@ -290,6 +299,7 @@ def collection_router(sessions, gate):
             "visibility": collection.visibility,
             **collection_capabilities(collection),
             "saved": saved,
+            "notebook_hidden": notebook_hidden,
             "owner_name": owner_name,
             "entry_ids": [str(c.id) for c in accessible],
             "card_count": len(accessible),
@@ -380,6 +390,11 @@ def collection_router(sessions, gate):
                     )
                 )
             )
+            hidden_ids = set(db.scalars(
+                select(NotebookCollectionExclusion.collection_id).where(
+                    NotebookCollectionExclusion.account_id == account_id
+                )
+            ))
             owner_ids = {
                 c.owner_account_id
                 for c in visible_collections
@@ -403,6 +418,7 @@ def collection_router(sessions, gate):
                     db,
                     c,
                     saved=c.id in saved_ids,
+                    notebook_hidden=c.id in hidden_ids,
                     owner_name=owners.get(c.owner_account_id),
                 )
                 for c in visible_collections
@@ -412,6 +428,7 @@ def collection_router(sessions, gate):
     def save_reference(collection_id: UUID):
         with sessions.begin() as db:
             account_id = current_account().id
+            lock_notebook(db, account_id)
             collection = db.scalar(
                 select(Collection)
                 .where(
@@ -433,16 +450,21 @@ def collection_router(sessions, gate):
                     ]
                 )
             )
+            restore_cards(db, account_id, collection_card_ids(collection_id))
 
     @router.delete("/{collection_id}/saved", status_code=204, dependencies=writes)
     def remove_reference(collection_id: UUID):
         with sessions.begin() as db:
-            db.execute(
+            account_id = current_account().id
+            lock_notebook(db, account_id)
+            removed = db.execute(
                 delete(SavedCollection).where(
-                    SavedCollection.account_id == current_account().id,
+                    SavedCollection.account_id == account_id,
                     SavedCollection.collection_id == collection_id,
-                )
-            )
+                ).returning(SavedCollection.collection_id)
+            ).scalar_one_or_none()
+            if removed is not None:
+                exclude_collection_cards(db, collection_id, account_id)
 
     @router.post("", status_code=201, dependencies=writes)
     def create(body: CreateCollectionBody):
@@ -483,51 +505,57 @@ def collection_router(sessions, gate):
             collection.title = body.name.strip()
             return output(db, collection)
 
-    def owned_collection_cards(collection):
-        return select(VocabularyEntry).where(
-            VocabularyEntry.owner_account_id == collection.owner_account_id,
-            VocabularyEntry.id.in_(
-                select(CollectionEntry.entry_id).where(
-                    CollectionEntry.collection_id == collection.id
-                )
-            ),
-        ).execution_options(unscoped=True)
+    @router.put(
+        "/{collection_id}/notebook-exclusion", status_code=204, dependencies=writes
+    )
+    def hide_from_notebook(collection_id: UUID):
+        with sessions.begin() as db:
+            lock_notebook(db, current_account().id)
+            collection = find(db, collection_id, True)
+            account_id = collection.owner_account_id
+            db.execute(insert(NotebookCollectionExclusion).values(
+                collection_id=collection_id, account_id=account_id,
+            ).on_conflict_do_nothing())
+            exclude_collection_cards(db, collection_id, account_id)
 
-    def exclusive_cards(db, collection):
-        return list(db.scalars(owned_collection_cards(collection).where(
-            VocabularyEntry.archived_at.is_(None),
-            ~select(CollectionEntry.entry_id).where(
-                CollectionEntry.entry_id == VocabularyEntry.id,
-                CollectionEntry.collection_id != collection.id,
-            ).exists()
-        )))
+    @router.delete(
+        "/{collection_id}/notebook-exclusion", status_code=204, dependencies=writes
+    )
+    def restore_to_notebook(collection_id: UUID):
+        with sessions.begin() as db:
+            lock_notebook(db, current_account().id)
+            collection = find(db, collection_id, True)
+            account_id = collection.owner_account_id
+            db.execute(delete(NotebookCollectionExclusion).where(
+                NotebookCollectionExclusion.collection_id == collection_id,
+                NotebookCollectionExclusion.account_id == account_id,
+            ))
+            restore_cards(db, account_id, collection_card_ids(collection_id))
 
     @router.get("/{collection_id}/deletion-preview")
     def deletion_preview(collection_id: UUID):
         with sessions() as db:
             collection = find(db, collection_id)
-            if collection.owner_account_id != current_account().id:
+            account_id = current_account().id
+            if collection.owner_account_id != account_id:
                 raise HTTPException(403, "Only the collection creator can change it.")
-            removed = len(exclusive_cards(db, collection))
-            total = db.scalar(
-                select(func.count(VocabularyEntry.id))
-                .join(CollectionEntry, CollectionEntry.entry_id == VocabularyEntry.id)
-                .where(CollectionEntry.collection_id == collection.id)
-            )
-            return {"removed": removed, "preserved": max(0, total - removed)}
+            membership = collection_card_ids(collection.id)
+            total = db.scalar(select(func.count(VocabularyEntry.id)).where(
+                VocabularyEntry.id.in_(membership), ~excluded_card(account_id),
+            ))
+            removed = db.scalar(select(func.count(VocabularyEntry.id)).where(
+                VocabularyEntry.id.in_(membership),
+                ~active_membership(VocabularyEntry.id, account_id, collection.id),
+                ~excluded_card(account_id),
+            ))
+            return {"removed": removed, "preserved": total - removed}
 
     @router.delete("/{collection_id}", status_code=204, dependencies=writes)
     def remove(collection_id: UUID):
         with sessions.begin() as db:
+            lock_notebook(db, current_account().id)
             collection = find(db, collection_id, True)
-            # Take card locks in UUID order before checking other memberships.
-            # A concurrent add locks its target card before inserting a reference.
-            db.scalars(
-                owned_collection_cards(collection)
-                .order_by(VocabularyEntry.id)
-                .with_for_update(of=VocabularyEntry)
-            ).all()
-            archive_entries(exclusive_cards(db, collection))
+            exclude_collection_cards(db, collection.id, collection.owner_account_id)
             db.execute(
                 update(VocabularyEntry)
                 .where(
@@ -693,6 +721,7 @@ def collection_router(sessions, gate):
             db.add(reference)
         if c.visibility == "published" and own_private:
             reference.publication_confirmed = True
+        sync_collection_card(db, c, entry_id)
 
     @router.post("/{collection_id}/entries", status_code=204, dependencies=writes)
     def add_body(collection_id: UUID, body: MembershipBody):

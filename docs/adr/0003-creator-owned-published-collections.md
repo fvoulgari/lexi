@@ -7,10 +7,31 @@ This supersedes ADR 0002's private-only collections **only for explicitly confir
 Italian–Greek cards use the original Italian and Greek text slots regardless of the collection pair's canonical order. The generic API and both practice renderers map text using explicit language IDs. Migration normalizes reversed draft card text slots in place while preserving IDs, language-named grammar, review snapshots and progress keys; old snapshots remain interpretable through their own language IDs. Other pairs continue to use generic source/target aliases without introducing more language-specific columns.
 
 
-## Collection deletion and active vocabulary
+## Personal notebook and Collection lifecycle
 
-Deleting an owned Collection archives the creator's active cards that have no reference in another Collection. Any remaining reference protects card identity, even if it cannot grant access by itself. Cards owned by someone else and independently owned shared-library content remain intact. Unpublishing a Collection or removing a saved Collection only changes access or the saved list.
+Ownership controls who can manage a card. Publication and confirmed grants control
+who can read it. A personal notebook is the learner's own learning scope within
+that access. It is independent of review history and identity.
 
-Collection deletion and archival commit together. The operation locks member cards before it evaluates remaining references and clears source pointers on cards owned by the deleting learner. The existing archival lifecycle preserves reviews, progress, and session snapshots subject to the usual snapshot visibility rules. An archived card is excluded from active Vocabulary, exports, Practice queues, and difficult-card counts. Home and Practice availability count distinct accessible active cards, independent of history and Collection membership totals. Legitimate standalone vocabulary remains eligible.
+Account-scoped card and Collection exclusions preserve the previous default
+notebook for existing learners. A Collection reference in an active owned or
+saved Collection takes precedence over a card exclusion. Personal removals for
+one account are serialized before checking its remaining memberships. Removing an owned
+published Collection from the notebook leaves the Collection, its saves, and its
+grants accessible to others. The creator can manage it separately and add it
+back. Removing a saved Collection changes only the saver’s notebook. Deleting
+an owned Collection removes its exclusive cards from the creator's notebook,
+clears the creator's obsolete source pointers, and removes the Collection's
+grants. Unpublishing also ends grants through that Collection.
 
-Text-based CSV imports match active cards. Reimporting the text of an archived card can create a new card with its own learning state. An explicit archived card reference is unavailable until the original card is restored.
+Active Vocabulary, Home, exports, and Practice use the same notebook predicate
+on distinct accessible unarchived cards. Management and historical summaries
+retain their existing authorization rules. Saving or restoring a Collection,
+restoring an individual card, or adding a card to an active Collection
+restores personal membership. Historical reviews and progress keep their IDs.
+
+Global archival is a separate Vocabulary operation. Direct publication, a live
+publication grant or another learner's Collection reference blocks archival. A Collection action
+never globally archives cards. A text import can create a new card when its
+destination has no matching card. An explicit reference can return a personally
+removed card to the notebook while retaining its identity and learning history.

@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 
 from test_collection_csv_flow import upload
@@ -6,7 +7,7 @@ from test_shareable_collections import H, add, card, collection, publish, sessio
 from app.models import VocabularyEntry
 
 
-def test_last_collection_archives_exclusive_cards_but_keeps_history(
+def test_last_collection_removes_exclusive_cards_from_notebook_but_keeps_history(
     client, account_client
 ):
     account = account_client("danish-owner")
@@ -105,10 +106,14 @@ def test_last_collection_archives_exclusive_cards_but_keeps_history(
     reference_csv = (
         f"text_da,text_en,word_type,entry_id\nvej,road,expression,{exclusive['id']}\n"
     )
-    referenced = upload(client, "preview", reference_csv, **destination)
+    referenced = upload(
+        client, "confirm", reference_csv, expected_valid=1, **destination
+    )
     assert referenced.status_code == 200, referenced.text
-    assert referenced.json()["counts"]["error"] == 1
-    assert "Card reference is unavailable." in referenced.json()["rows"][0]["errors"]
+    assert {
+        item["id"]
+        for item in client.get(f"/api/collections/{replacement['id']}/entries").json()
+    } == {active[0]["id"], exclusive["id"]}
     assert client.get(progress_url).json()["total_reviews"] == 1
     assert set(pairs()[0]["directions"]) == {"da_to_en", "en_to_da"}
 
@@ -134,5 +139,106 @@ def test_saved_collection_removal_and_foreign_references_do_not_archive_cards(
     account_client("author")
     assert client.delete(path, headers=H).status_code == 204
     assert client.get("/api/vocabulary?all_languages=true").json()["items"] == []
+    assert client.get(f"/api/vocabulary/{entry['id']}").status_code == 200
     account_client("reader")
     assert client.get(f"/api/vocabulary/{entry['id']}").status_code == 404
+
+
+def test_concurrent_personal_removals_of_the_last_two_references(
+    client, account_client
+):
+    account_client("concurrent-notebook-owner")
+    first = collection(client, "First", "da", "en")
+    second = collection(client, "Second", "da", "en")
+    entry = card(client, first, "hus", "house")
+    assert add(client, second, entry).status_code == 204
+
+    def hide(group):
+        return client.put(
+            f"/api/collections/{group['id']}/notebook-exclusion", headers=H
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        assert list(workers.map(hide, [first, second])) == [204, 204]
+    assert client.get("/api/practice/available-pairs").json()["pairs"] == []
+    assert client.get("/api/vocabulary?all_languages=true").json()["total"] == 0
+    assert client.get(f"/api/vocabulary/{entry['id']}").status_code == 200
+
+
+def test_public_collection_personal_removal_preserves_another_learner_access(
+    client, account_client
+):
+    owner = account_client("published-danish-owner")
+    group = collection(client, "Published Danish", "da", "en")
+    entry = card(client, group, "hus", "house")
+    assert publish(client, group).status_code == 200
+    path = f"/api/collections/{group['id']}"
+    exclusion = f"{path}/notebook-exclusion"
+    reader = account_client("danish-reader")
+    assert client.put(f"{path}/saved", headers=H).status_code == 204
+    assert client.put(exclusion, headers=H).status_code == 403
+
+    def review(account):
+        response = session(client, account, [group], direction="da_to_en")
+        assert response.status_code == 201, response.text
+        queued = response.json()
+        assert queued["cards"][0]["entry_id"] == entry["id"]
+        base = f"/api/sessions/{queued['id']}/cards/0"
+        direction = {"direction": "da_to_en"}
+        assert (
+            client.post(f"{base}/reveal", headers=H, json=direction).status_code == 200
+        )
+        assert (
+            client.post(
+                f"{base}/reviews", headers=H, json={**direction, "rating": "again"}
+            ).status_code
+            == 200
+        )
+        return queued
+
+    reader_queue = review(reader)
+    account_client("published-danish-owner")
+    owner_queue = review(owner)
+    assert client.delete(f"/api/vocabulary/{entry['id']}", headers=H).status_code == 409
+    assert client.put(exclusion, headers=H).status_code == 204
+
+    def learning_state(account):
+        progress = client.get(f"/api/profiles/{account['profile_id']}/progress").json()
+        pairs = client.get("/api/practice/available-pairs").json()["pairs"]
+        return progress, pairs
+
+    progress, pairs = learning_state(owner)
+    assert progress["vocabulary_count"] == 0 and progress["total_reviews"] == 1
+    assert pairs == []
+    assert client.get("/api/vocabulary?all_languages=true&q=hus").json()["total"] == 0
+    removed = client.get("/api/vocabulary?all_languages=true&notebook_removed=true")
+    assert [row["id"] for row in removed.json()["items"]] == [entry["id"]]
+    assert client.get(f"{path}/entries").json()[0]["id"] == entry["id"]
+    own = next(
+        c for c in client.get("/api/collections").json() if c["id"] == group["id"]
+    )
+    assert (
+        own["notebook_hidden"] and own["can_edit"] and own["visibility"] == "published"
+    )
+    assert client.get(f"/api/sessions/{owner_queue['id']}/summary").json()["total"] == 1
+
+    account_client("danish-reader")
+    progress, pairs = learning_state(reader)
+    assert progress["vocabulary_count"] == 1 and progress["total_reviews"] == 1
+    assert set(pairs[0]["directions"]) == {"da_to_en", "en_to_da"}
+    assert (
+        client.get(f"/api/sessions/{reader_queue['id']}/summary").json()["total"] == 1
+    )
+    review(reader)
+    assert client.delete(f"{path}/saved", headers=H).status_code == 204
+    assert learning_state(reader)[1] == []
+    assert client.get(f"{path}/entries").json()[0]["id"] == entry["id"]
+    assert client.put(f"{path}/saved", headers=H).status_code == 204
+    assert learning_state(reader)[0]["vocabulary_count"] == 1
+
+    account_client("published-danish-owner")
+    assert client.delete(exclusion, headers=H).status_code == 204
+    progress, pairs = learning_state(owner)
+    assert progress["vocabulary_count"] == 1 and progress["total_reviews"] == 1
+    assert set(pairs[0]["directions"]) == {"da_to_en", "en_to_da"}
+    assert client.get(f"{path}/entries").json()[0]["id"] == entry["id"]

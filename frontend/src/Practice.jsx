@@ -463,6 +463,7 @@ function Setup({
       ? practicePairForDirection(preferred)
       : null;
     const eligibleCollections = (collections.data || []).filter((collection) =>
+      !collection.notebook_hidden &&
       pairs.some((candidate) => candidate.key === collectionPair(collection)),
     );
     const requested = eligibleCollections.find(

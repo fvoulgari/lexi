@@ -298,7 +298,7 @@ test("delete is confirmed by name before the collection is removed", async () =>
   });
   expect(dialog).toHaveTextContent(collectionCopy.en.deleteEffect);
   expect(await within(dialog).findByRole("status")).toHaveTextContent(
-    "Cards to archive: 2. Cards to keep: 1.",
+    "Cards removed from your notebook: 2. Cards kept: 1.",
   );
   expect(deleted).toBe(false);
   await user.click(
@@ -339,7 +339,7 @@ test("read-only collections have no edit or delete controls but can still be sav
   await user.click(
     await screen.findByRole("button", { name: "Add to my collections" }),
   );
-  await screen.findByRole("button", { name: "Remove from my collections" });
+  await screen.findByRole("button", { name: "Remove from my notebook" });
   expect(
     screen.queryByRole("button", { name: "Edit collection" }),
   ).not.toBeInTheDocument();
@@ -350,7 +350,7 @@ test("read-only collections have no edit or delete controls but can still be sav
   expect(screen.getByText("By Alba")).toBeInTheDocument();
   expect(screen.getByText("Saved")).toBeInTheDocument();
   await user.click(
-    screen.getByRole("button", { name: "Remove from my collections" }),
+    screen.getByRole("button", { name: "Remove from my notebook" }),
   );
   await waitFor(() => expect(saved).toBe(false));
 });
@@ -445,3 +445,35 @@ test.each(["el", "it"])(
     ).toBeInTheDocument();
   },
 );
+
+test("a creator can remove a published collection from the notebook and manage it afterward", async () => {
+  let notebookHidden = false;
+  const published = { ...own, visibility: "published" };
+  const user = userEvent.setup();
+  open("en", [published]);
+  server.use(
+    http.get("*/api/collections", () =>
+      HttpResponse.json([{ ...published, notebook_hidden: notebookHidden }]),
+    ),
+    http.put("*/api/collections/one/notebook-exclusion", () => {
+      notebookHidden = true;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.delete("*/api/collections/one/notebook-exclusion", () => {
+      notebookHidden = false;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  await user.click(await screen.findByRole("button", { name: "Edit collection" }));
+  await user.click(screen.getByRole("button", { name: "Remove from my notebook" }));
+  expect(await screen.findByText("Removed from notebook")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "My collections" }));
+  expect(screen.queryByRole("heading", { name: own.name })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Manage my collections" }));
+  await user.click(screen.getByRole("button", { name: "Edit collection" }));
+  await user.click(screen.getByRole("button", { name: "Add back to my notebook" }));
+  await waitFor(() =>
+    expect(screen.queryByText("Removed from notebook")).not.toBeInTheDocument(),
+  );
+  expect(await screen.findByRole("heading", { name: own.name })).toBeVisible();
+});

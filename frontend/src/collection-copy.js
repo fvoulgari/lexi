@@ -40,11 +40,14 @@ export const collectionCopy = {
     savedCollection: "Collection saved.",
     deletedCollection: "Collection deleted.",
     backToEdit: "Back to edit",
-    deleteEffect:
-      "Your exclusive cards will be archived. Cards in other collections and cards owned by other learners will be kept. Practice history is preserved.",
-    deleteCounts: "Cards to archive: {removed}. Cards to keep: {preserved}.",
+    deleteEffect: "Cards exclusive to this collection leave your notebook. Practice history is preserved.",
+    deleteCounts: "Cards removed from your notebook: {removed}. Cards kept: {preserved}.",
+    manage: "Manage my collections",
+    removeFromNotebook: "Remove from my notebook",
+    restoreToNotebook: "Add back to my notebook",
+    removedFromNotebook: "Removed from notebook",
     deletePublication:
-      "Sharing through this collection will end. Other valid sharing grants will still apply.",
+      "Other learners will lose this saved Collection. Access granted only through it will end.",
     deleteCollection: "Delete collection",
     confirmDelete: "Yes, delete collection",
     allPairs: "All language pairs",
@@ -158,11 +161,14 @@ export const collectionCopy = {
     savedCollection: "Η συλλογή αποθηκεύτηκε.",
     deletedCollection: "Η συλλογή διαγράφηκε.",
     backToEdit: "Πίσω στην επεξεργασία",
-    deleteEffect:
-      "Οι κάρτες σας που υπάρχουν μόνο εδώ θα αρχειοθετηθούν. Οι κάρτες σε άλλες συλλογές και οι κάρτες άλλων μαθητών θα διατηρηθούν. Το ιστορικό εξάσκησης διατηρείται.",
-    deleteCounts: "Κάρτες προς αρχειοθέτηση: {removed}. Κάρτες που θα διατηρηθούν: {preserved}.",
+    deleteEffect: "Οι κάρτες που υπάρχουν μόνο εδώ αφαιρούνται από το σημειωματάριό σας. Το ιστορικό εξάσκησης διατηρείται.",
+    deleteCounts: "Κάρτες εκτός σημειωματαρίου: {removed}. Κάρτες που παραμένουν: {preserved}.",
+    manage: "Διαχείριση συλλογών",
+    removeFromNotebook: "Αφαίρεση από το σημειωματάριό μου",
+    restoreToNotebook: "Επαναφορά στο σημειωματάριό μου",
+    removedFromNotebook: "Αφαιρέθηκε από το σημειωματάριο",
     deletePublication:
-      "Η κοινή χρήση μέσω αυτής της συλλογής θα λήξει. Άλλες έγκυρες άδειες κοινής χρήσης θα παραμείνουν σε ισχύ.",
+      "Οι άλλοι μαθητές θα χάσουν αυτήν την αποθηκευμένη συλλογή. Η πρόσβαση που δόθηκε μόνο μέσω αυτής θα λήξει.",
     deleteCollection: "Διαγραφή συλλογής",
     confirmDelete: "Ναι, διαγραφή συλλογής",
     allPairs: "Όλα τα ζεύγη γλωσσών",
@@ -277,11 +283,14 @@ export const collectionCopy = {
     savedCollection: "Raccolta salvata.",
     deletedCollection: "Raccolta eliminata.",
     backToEdit: "Torna alla modifica",
-    deleteEffect:
-      "Le tue schede presenti solo qui verranno archiviate. Le schede in altre raccolte e quelle di altri studenti verranno conservate. Lo storico delle esercitazioni sarà conservato.",
-    deleteCounts: "Schede da archiviare: {removed}. Schede da conservare: {preserved}.",
+    deleteEffect: "Le schede presenti solo qui vengono rimosse dal quaderno. Lo storico delle esercitazioni viene conservato.",
+    deleteCounts: "Schede rimosse dal quaderno: {removed}. Schede conservate: {preserved}.",
+    manage: "Gestisci le mie raccolte",
+    removeFromNotebook: "Rimuovi dal mio quaderno",
+    restoreToNotebook: "Aggiungi di nuovo al mio quaderno",
+    removedFromNotebook: "Rimosse dal quaderno",
     deletePublication:
-      "La condivisione tramite questa raccolta terminerà. Le altre autorizzazioni di condivisione valide resteranno attive.",
+      "Gli altri studenti perderanno questa raccolta salvata. L’accesso concesso solo tramite questa raccolta terminerà.",
     deleteCollection: "Elimina raccolta",
     confirmDelete: "Sì, elimina la raccolta",
     allPairs: "Tutte le coppie di lingue",
@@ -360,8 +369,9 @@ export const collectionCopy = {
 
 export function isMyCollection(collection) {
   return (
-    collection.can_edit !== false ||
-    (collection.saved && collection.visibility === "published")
+    !collection.notebook_hidden &&
+    (collection.can_edit !== false ||
+      (collection.saved && collection.visibility === "published"))
   );
 }
 
