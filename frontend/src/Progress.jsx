@@ -9,12 +9,19 @@ import {
   directionLabel,
   languageLabel,
   languageTextProps,
+  practiceDirectionLabel,
 } from "./languages.js";
 import { practiceUrlForDirection } from "./practice-links.js";
 
 function difficultPracticeUrl(direction) {
   if (!direction) return "/practice?mode=difficult";
   return practiceUrlForDirection(direction, { mode: "difficult" });
+}
+
+function RecentDirection({ session }) {
+  const [direction, reverse] = session.directions || [];
+  const label = practiceDirectionLabel(direction, !!reverse);
+  return label && <p>{label}</p>;
 }
 
 export default function Progress({ text, onLocked, detailed = false }) {
@@ -199,6 +206,7 @@ export default function Progress({ text, onLocked, detailed = false }) {
               aria-label={text.recentPractice}
             >
               <h2>{text.recentPractice}</h2>
+              <RecentDirection session={data.recent_session} />
 
               <dl
                 className={`progress-stats${
@@ -340,6 +348,7 @@ function DetailedProgress({
                 aria-label={text.detailRecent}
               >
                 <h2>{text.detailRecent}</h2>
+                <RecentDirection session={data.recent_session} />
                 <dl className="detail-session-metrics">
                   <div>
                     <dt>{text.reviewed}</dt>

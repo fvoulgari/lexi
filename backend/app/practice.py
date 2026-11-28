@@ -1,5 +1,6 @@
 """Random queues retain their selected wording independently of library edits."""
 
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from random import shuffle
 from uuid import UUID
@@ -25,7 +26,7 @@ from app.models import (
     Tag,
     VocabularyEntry,
 )
-from app.notebook import collection_hidden, personal_vocabulary
+from app.notebook import personal_collection, personal_vocabulary
 from app.registry import get_registry
 from app.schemas import RevealCard, ReviewCard, SessionCreate, VocabularyOutput
 
@@ -49,9 +50,7 @@ def difficult_progress(profile_id, direction=None):
 def practice_availability_router(sessions, gate):
     """Permission-scoped summary of pairs with at least one eligible card."""
 
-    router = APIRouter(
-        prefix="/api/practice", dependencies=[Depends(gate.require)]
-    )
+    router = APIRouter(prefix="/api/practice", dependencies=[Depends(gate.require)])
 
     @router.get("/available-pairs")
     def available_pairs():
@@ -82,9 +81,7 @@ def practice_availability_router(sessions, gate):
                 directions = list(registry.pair_directions(first, second))
             except ValueError:
                 continue
-            if not (
-                registry.catalogued(first) and registry.catalogued(second)
-            ):
+            if not (registry.catalogued(first) and registry.catalogued(second)):
                 continue
             key = f"{first}-{second}"
             pair = totals.setdefault(
@@ -102,7 +99,36 @@ def practice_availability_router(sessions, gate):
     return router
 
 
-def mixed_entries(db, selection, profile_id, direction, size):
+def directions_by_entry(rows):
+    result = defaultdict(set)
+    for entry_id, direction in rows:
+        result[entry_id].add(direction)
+    return result
+
+
+def assign_directions(selected, directions):
+    """Balance interchangeable directions around the required ones."""
+    order = list(directions)
+    shuffle(order)
+    totals = Counter(
+        next(iter(allowed)) for _, allowed in selected if len(allowed) == 1
+    )
+    assigned = []
+    for entry, allowed in selected:
+        if len(allowed) == 1:
+            direction = next(iter(allowed))
+        else:
+            direction = min(
+                (key for key in order if key in allowed), key=totals.__getitem__
+            )
+            totals[direction] += 1
+        assigned.append((entry, direction))
+    if len(directions) > 1:
+        shuffle(assigned)
+    return assigned
+
+
+def mixed_entries(db, selection, profile_id, directions, size, difficult):
     """Largest remainders; ties prefer difficult, recent, then random."""
     entries = list(db.scalars(selection.order_by(func.random())).all())
     count = min(size, len(entries)) if size is not None else len(entries)
@@ -110,19 +136,12 @@ def mixed_entries(db, selection, profile_id, direction, size):
     priority = sorted(range(3), key=lambda i: (-(count * (4, 3, 3)[i] % 10), i))
     for i in priority[: count - sum(quotas)]:
         quotas[i] += 1
-    difficult = set(
-        db.scalars(
-            difficult_progress(profile_id, direction).with_only_columns(
-                LearningProgress.entry_id
-            )
-        )
-    )
     now = datetime.now(timezone.utc)
-    recent = set(
-        db.scalars(
-            select(LearningProgress.entry_id).where(
+    recent = directions_by_entry(
+        db.execute(
+            select(LearningProgress.entry_id, LearningProgress.direction).where(
                 LearningProgress.profile_id == profile_id,
-                LearningProgress.direction == direction,
+                LearningProgress.direction.in_(directions),
                 LearningProgress.reviews > 0,
                 LearningProgress.last_reviewed_at >= now - timedelta(days=7),
                 LearningProgress.last_reviewed_at <= now,
@@ -134,9 +153,9 @@ def mixed_entries(db, selection, profile_id, direction, size):
     for pool, quota in ((difficult, quotas[0]), (recent, quotas[1])):
         candidates = [e for e in entries if e.id in pool and e.id not in used]
         chosen = candidates[:quota]
-        selected.extend(chosen)
+        selected.extend((entry, pool[entry.id]) for entry in chosen)
         used.update(e.id for e in chosen)
-    selected.extend(e for e in entries if e.id not in used)
+    selected.extend((e, directions) for e in entries if e.id not in used)
     selected = selected[:count]
     shuffle(selected)
     return selected
@@ -213,6 +232,8 @@ def practice_router(sessions, gate):
             )
         ]
         redacted.pop("unit_id", None)
+        redacted.pop("practice_direction", None)
+        redacted.pop("practice_direction_mode", None)
         return redacted
 
     def require_profile(db, profile_id):
@@ -225,7 +246,7 @@ def practice_router(sessions, gate):
         require_profile(db, session.profile_id)
         return session
 
-    def session_output(db, session):
+    def session_output(db, session, reviewed=()):
         cards = db.scalars(
             select(SessionCard)
             .where(SessionCard.session_id == session.id)
@@ -253,12 +274,19 @@ def practice_router(sessions, gate):
             "id": str(session.id),
             "profile_id": str(session.profile_id),
             "direction": session.direction,
+            "direction_mode": cards[0].snapshot.get("practice_direction_mode", "fixed")
+            if cards
+            else "fixed",
             "requested_size": session.requested_size,
             "available": session.available,
             "active_count": sum(c.entry_id in visible_ids for c in cards),
             "cards": [
                 {
                     "position": c.position,
+                    "reviewed": c.position in reviewed,
+                    "direction": c.snapshot.get(
+                        "practice_direction", session.direction
+                    ),
                     "entry_id": str(c.entry_id) if c.entry_id in visible_ids else None,
                     "snapshot": safe_snapshot(c.snapshot, permissions)
                     if c.entry_id in readable_owners
@@ -283,6 +311,11 @@ def practice_router(sessions, gate):
             if body.collection_id:
                 collection_ids.add(body.collection_id)
             prompt, answer = direction_languages(body.direction)
+            directions = (
+                get_registry().pair_directions(prompt, answer)
+                if body.direction_mode == "both"
+                else (body.direction,)
+            )
             selection = selection.where(
                 (
                     (VocabularyEntry.source_language == prompt)
@@ -298,7 +331,9 @@ def practice_router(sessions, gate):
                     db.scalars(
                         select(Collection).where(
                             Collection.id.in_(collection_ids),
-                            ~collection_hidden(Collection.id, current_account().id),
+                            personal_collection(
+                                Collection.__table__, current_account().id
+                            ),
                         )
                     )
                 )
@@ -323,12 +358,20 @@ def practice_router(sessions, gate):
                         )
                     )
                 )
+            eligible = difficult_progress(body.profile_id).where(
+                LearningProgress.direction.in_(directions)
+            )
             if body.mode == "difficult":
-                eligible = difficult_progress(body.profile_id, body.direction)
-                selection = selection.where(
-                    VocabularyEntry.id.in_(
-                        eligible.with_only_columns(LearningProgress.entry_id)
+                qualifying = (
+                    eligible.with_only_columns(
+                        LearningProgress.entry_id,
+                        func.array_agg(LearningProgress.direction).label("directions"),
                     )
+                    .group_by(LearningProgress.entry_id)
+                    .subquery()
+                )
+                selection = selection.join(
+                    qualifying, qualifying.c.entry_id == VocabularyEntry.id
                 )
             available = db.scalar(
                 select(func.count()).select_from(selection.subquery())
@@ -347,15 +390,28 @@ def practice_router(sessions, gate):
                     },
                 )
             if body.mode == "mixed":
-                entries = mixed_entries(
-                    db, selection, body.profile_id, body.direction, body.size
+                difficult = directions_by_entry(
+                    db.execute(
+                        eligible.with_only_columns(
+                            LearningProgress.entry_id, LearningProgress.direction
+                        ).where(
+                            LearningProgress.entry_id.in_(
+                                selection.with_only_columns(VocabularyEntry.id)
+                            )
+                        )
+                    )
+                )
+                selected = mixed_entries(
+                    db, selection, body.profile_id, directions, body.size, difficult
                 )
             else:
-                entries = db.scalars(
-                    selection.order_by(func.random()).limit(body.size)
-                ).all()
-            if any(body.direction not in card_directions(entry) for entry in entries):
-                raise HTTPException(422, "Direction does not match this card.")
+                queue = selection.order_by(func.random()).limit(body.size)
+                if body.mode == "difficult":
+                    selected = db.execute(
+                        queue.add_columns(qualifying.c.directions)
+                    ).all()
+                else:
+                    selected = [(entry, directions) for entry in db.scalars(queue)]
             session = PracticeSession(
                 profile_id=body.profile_id,
                 direction=body.direction,
@@ -364,10 +420,17 @@ def practice_router(sessions, gate):
             )
             db.add(session)
             db.flush()
-            for position, entry in enumerate(entries):
+            for position, (entry, direction) in enumerate(
+                assign_directions(selected, directions)
+            ):
+                if direction not in card_directions(entry):
+                    raise HTTPException(422, "Direction does not match this card.")
                 snapshot = VocabularyOutput.model_validate(entry).model_dump(
                     mode="json"
                 )
+                if body.direction_mode == "both":
+                    snapshot["practice_direction"] = direction
+                    snapshot["practice_direction_mode"] = body.direction_mode
                 # Keep the historical flat fields and add structured grammar so
                 # structured-only languages remain visible during practice.
                 # Existing snapshots are immutable and need no migration.
@@ -403,7 +466,15 @@ def practice_router(sessions, gate):
     @router.get("/{session_id}")
     def read(session_id: UUID):
         with sessions() as db:
-            return session_output(db, find_session(db, session_id))
+            session = find_session(db, session_id)
+            reviewed = set(
+                db.scalars(
+                    select(ReviewEvent.position).where(
+                        ReviewEvent.session_id == session_id
+                    )
+                )
+            )
+            return session_output(db, session, reviewed)
 
     def locked_card(db, session_id, position):
         # All practice mutations lock the learner before the session, matching
@@ -512,7 +583,11 @@ def practice_router(sessions, gate):
                 entry_id=card.entry_id,
                 direction=body.direction,
                 rating=body.rating,
-                snapshot=card.snapshot,
+                snapshot={
+                    key: value
+                    for key, value in card.snapshot.items()
+                    if key not in ("practice_direction", "practice_direction_mode")
+                },
             )
             db.add(event)
             db.flush()

@@ -5,7 +5,14 @@ This exercises the sharing model only; it does not validate the migration itself
 
 from sqlalchemy import create_engine, text
 from test_collection_review_regressions import reviewed
-from test_shareable_collections import H, card, collection, publish, session
+from test_shareable_collections import (
+    H,
+    card,
+    collection,
+    publish,
+    save_collection,
+    session,
+)
 
 
 def test_private_groups_and_republication_retain_personal_history(
@@ -27,6 +34,7 @@ def test_private_groups_and_republication_retain_personal_history(
     account_client("synthetic-fofo")
     assert publish(client, benvenuti).status_code == 200
     account_client("synthetic-spyros")
+    save_collection(client, benvenuti)
     queue = session(client, spyros, [benvenuti]).json()
     reviewed(client, queue)
     engine = create_engine(test_database)

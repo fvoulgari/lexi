@@ -152,7 +152,7 @@ def test_archiving_shared_card_preserves_each_learner_history(
 
     entries = client.get("/api/vocabulary").json()["items"]
     removed, retained = [entry["id"] for entry in entries[:2]]
-    from test_shareable_collections import add, collection, publish
+    from test_shareable_collections import add, collection, publish, save_collection
 
     shared = collection(client, "Shared for archive test")
     for entry in entries[:2]:
@@ -162,6 +162,7 @@ def test_archiving_shared_card_preserves_each_learner_history(
     for subject in identities:
         if subject == "second-learner":
             account_client(subject, legacy_access=True)
+            save_collection(client, shared)
         else:
             signin(client, subject)
         for direction in ("greek_to_italian", "italian_to_greek"):

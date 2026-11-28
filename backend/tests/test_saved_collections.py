@@ -1,7 +1,15 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from test_shareable_collections import H, add, card, collection, publish, session
+from test_shareable_collections import (
+    H,
+    add,
+    card,
+    collection,
+    publish,
+    save_collection,
+    session,
+)
 
 from app.models import LearningProgress, SavedCollection
 
@@ -119,6 +127,7 @@ def test_unpublish_hides_saved_collection_and_republish_restores_progress(
     assert publish(client, mirror).status_code == 200
     account_client("reader")
     assert entry_for(client, public["id"])["saved"] is True
+    save_collection(client, mirror)
     assert (
         session(client, reader, [public, mirror], mode="difficult").json()["available"]
         == 1
@@ -135,4 +144,6 @@ def test_unpublish_hides_saved_collection_and_republish_restores_progress(
     assert session(client, reader, [public]).status_code == 404
     assert session(client, reader, [mirror], mode="difficult").json()["available"] == 1
     with client.app.state.sessions() as db:
-        assert db.scalar(select(SavedCollection)) is None
+        assert list(db.scalars(select(SavedCollection.collection_id))) == [
+            UUID(mirror["id"])
+        ]

@@ -328,3 +328,11 @@ export function directionLabel(direction, label = languageLabel) {
     return String(direction || "").replace(/_to_/g, " → ");
   }
 }
+
+/** Label a session from its configured or actually reviewed directions. */
+export function practiceDirectionLabel(direction, bidirectional = false) {
+  if (!isRegisteredDirection(direction)) return null;
+  return bidirectional
+    ? safeDirectionLanguages(direction).map(languageLabel).join(" ↔ ")
+    : directionLabel(direction, languageLabel);
+}

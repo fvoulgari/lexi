@@ -381,10 +381,8 @@ def test_concurrent_conflicting_reviews_accept_one_and_replay_after_wording_edit
     fresh = start(logged_in, size=None).json()
     fresh_card = next(c for c in fresh["cards"] if c["entry_id"] == card["entry_id"])
     assert fresh_card["snapshot"]["italian"] == "wording for future sessions"
-    assert (
-        logged_in.get(f"/api/sessions/{session['id']}").json()["cards"]
-        == session["cards"]
-    )
+    cards = logged_in.get(f"/api/sessions/{session['id']}").json()["cards"]
+    assert cards == [{**card, "reviewed": True}, *session["cards"][1:]]
 
 
 def test_category_queue_combines_library_filters_and_persists(logged_in):

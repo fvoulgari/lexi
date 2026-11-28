@@ -3,7 +3,7 @@
 from uuid import uuid4
 
 from test_common_card_fields import H, collection
-from test_shareable_collections import publish, session
+from test_shareable_collections import publish, save_collection, session
 
 from app.languages import card_text
 
@@ -239,6 +239,7 @@ def test_schema_edit_updates_review_snapshot_and_keeps_membership(
     assert publish(client, group).status_code == 200
 
     learner = account_client("schema-reviewer", role="editor")
+    save_collection(client, group)
     first = session(client, learner, [group], direction="en_to_da")
     assert first.status_code == 201, first.text
     snapshot = first.json()["cards"][0]["snapshot"]

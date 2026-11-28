@@ -51,7 +51,7 @@ def pair_map(client):
     return {row["key"]: row for row in response.json()["pairs"]}
 
 
-def test_available_pairs_are_permission_scoped_and_deduplicated(
+def test_available_pairs_require_personal_membership_and_deduplicate_cards(
     client, logged_in, account_client
 ):
     assert logged_in.get("/api/practice/available-pairs").status_code == 200
@@ -73,17 +73,29 @@ def test_available_pairs_are_permission_scoped_and_deduplicated(
     shared = collection(logged_in, "fr", "de", "Shared French", public=True)
     card(logged_in, shared["id"], "maison", "Haus")
 
-    account_client("test-learner")
+    learner = account_client("test-learner")
     learner_pairs = pair_map(client)
-    assert learner_pairs["de-fr"]["card_count"] == 1
+    assert "de-fr" not in learner_pairs
     assert "da-en" not in learner_pairs
 
-    # A saved public collection stays discoverable only while access is valid.
+    assert shared["id"] in {c["id"] for c in client.get("/api/collections").json()}
+    assert client.get(f"/api/collections/{shared['id']}/entries").json()
+    practice = {"profile_id": learner["profile_id"], "direction": "fr_to_de"}
+    assert client.post("/api/sessions", headers=H, json=practice).status_code == 409
+    assert (
+        client.post(
+            "/api/sessions", headers=H, json={**practice, "collection_id": shared["id"]}
+        ).status_code
+        == 404
+    )
+
+    # A saved public collection contributes cards only while access is valid.
     assert (
         client.put(f"/api/collections/{shared['id']}/saved", headers=H).status_code
         == 204
     )
     assert pair_map(client)["de-fr"]["card_count"] == 1
+    assert client.post("/api/sessions", headers=H, json=practice).status_code == 201
 
     # Unpublishing removes the grant; a previously visible pair disappears.
     account_client("test-admin")

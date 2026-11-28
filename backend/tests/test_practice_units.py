@@ -55,7 +55,7 @@ def test_legacy_unit_filter_does_not_expose_private_collection_membership(
 ):
     from uuid import UUID
 
-    from test_shareable_collections import add, collection, publish
+    from test_shareable_collections import add, collection, publish, save_collection
 
     from app.models import Collection
 
@@ -78,6 +78,7 @@ def test_legacy_unit_filter_does_not_expose_private_collection_membership(
     assert add(client, public, entry).status_code == 204
     assert publish(client, public).status_code == 200
     other = account_client("private-map-reader")
+    save_collection(client, public)
     assert client.get("/api/vocabulary").json()["total"] == 1
     filtered = client.get(f"/api/vocabulary?unit_ids={old_unit}").json()
     assert filtered["total"] == 0

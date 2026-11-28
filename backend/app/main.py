@@ -251,7 +251,9 @@ def create_app():
         if notebook_removed:
             conditions.append(excluded_card())
         elif not archived:
-            conditions.append(personal_vocabulary())
+            conditions.append(
+                personal_vocabulary() if collection_id is None else ~excluded_card()
+            )
         if not all_languages:
             conditions.extend(
                 [
@@ -320,7 +322,9 @@ def create_app():
         )
         conditions = vocabulary_conditions(q, [], False, word_types, tag_ids)
         if not archived:
-            conditions.append(personal_vocabulary())
+            conditions.append(
+                personal_vocabulary() if collection_id is None else ~excluded_card()
+            )
         if archived:
             conditions.append(VocabularyEntry.archived_at.is_not(None))
         with sessions() as db:

@@ -1876,11 +1876,15 @@ button:disabled {
 .practice-setup-page .setup-avatar { display: grid; place-items: center; flex: 0 0 38px; width: 38px; height: 38px; border-radius: 12px; background: #e8eddf; color: #526e52; font-weight: 600; }
 .practice-setup-page .practice-setup { padding: 26px; background: #fffef9; border-color: #dde3d4; border-radius: 20px; }
 .practice-setup-page .setup-pair { margin-bottom: 24px; min-width: 0; }
+.practice-setup-page .setup-label { margin: 0 0 10px; color: #354c39; font-size: 14px; font-weight: 600; }
 .practice-setup-page .setup-pair .language-combobox { width: 100%; }
 .practice-setup-page .setup-pair-hint { margin: 8px 0 0; font-size: 13px; line-height: 1.65; color: #697761; }
 .practice-setup-page .setup-options { border: 0; padding: 0; margin: 0 0 24px; min-width: 0; }
 .practice-setup-page .setup-options legend { padding: 0; margin-bottom: 10px; color: #354c39; font-size: 14px; font-weight: 600; }
-.practice-setup-page .setup-mode-grid, .practice-setup-page .setup-direction-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.practice-setup-page .setup-mode-grid,
+.practice-setup-page .setup-direction-options,
+.practice-setup-page .setup-scope-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.practice-setup-page .setup-scope-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .practice-setup-page .setup-size-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .practice-setup-page label.setup-option { display: block; position: relative; margin: 0; min-width: 0; cursor: pointer; }
 .practice-setup-page .setup-option > span { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; height: 100%; padding: 12px; border: 1px solid #dce3d4; border-radius: 12px; background: #f8f7ef; color: #486044; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -1905,7 +1909,9 @@ button:disabled {
 .practice-setup-page button.setup-start { display: flex; align-items: center; justify-content: center; margin: 6px 0 0; min-height: 48px; background: #526e52; }
 @media (max-width: 520px) {
   .practice-setup-page .practice-setup { padding: 19px; }
-  .practice-setup-page .setup-direction-options { grid-template-columns: 1fr; }
+  .practice-setup-page .setup-mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .practice-setup-page .setup-direction-options,
+  .practice-setup-page .setup-scope-options { grid-template-columns: 1fr; }
   .practice-setup-page button.setup-start { width: 100%; }
   .practice-setup-page .setup-option > span { padding: 10px 8px; font-size: 13px; }
 }
@@ -2972,3 +2978,7 @@ button:disabled {
   gap: 0.45rem;
   margin-block-end: 0.55rem;
 }
+
+
+.practice-direction { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; }
+.practice-direction button { display: inline-grid; min-width: 44px; min-height: 44px; place-items: center; }
