@@ -1018,8 +1018,14 @@ main {
     rotate(var(--drag-turn, 0deg));
   transition: transform 240ms cubic-bezier(.2,.75,.25,1), border-color 180ms ease;
 }
-body:has(.practice-page .flashcard) {
-  overflow-x: clip;
+.practice-card-stage {
+  /* Keep the transformed card out of the root scroll area. The extra space
+     preserves the resting shadow and focus ring around the card. */
+  display: flow-root;
+  overflow: hidden;
+  overflow: clip;
+  margin: -16px;
+  padding: 16px;
 }
 .practice-page .flashcard:has(.practice-reveal) {
   padding-bottom: 68px;
@@ -1050,10 +1056,12 @@ body:has(.practice-page .flashcard) {
   touch-action: pinch-zoom;
   user-select: none;
 }
+[data-gesture-surface="rate"][data-allow-scroll] {
+  touch-action: auto;
+  touch-action: pan-y pinch-zoom;
+}
 .flashcard[data-dragging] {
   transition: none;
-}
-.flashcard[data-dragging] [data-gesture-surface="rate"] {
   cursor: grabbing;
 }
 .practice-swipe-hint {

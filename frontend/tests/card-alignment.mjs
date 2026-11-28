@@ -251,7 +251,14 @@ async function verifyGestures(context, page, mobile) {
     const y = box.y + Math.min(box.height / 2, 60);
     if (mobile) {
       await touch("touchStart", x, y);
-      await touch("touchMove", x + dx, y + dy);
+      const steps = process.env.MOBILE_VIDEO_DIR ? 8 : 1;
+      for (let step = 1; step <= steps; step++) {
+        await touch(
+          "touchMove",
+          x + (dx * step) / steps,
+          y + (dy * step) / steps,
+        );
+      }
     } else {
       await page.mouse.move(x, y);
       await page.mouse.down();
@@ -269,6 +276,27 @@ async function verifyGestures(context, page, mobile) {
         ),
       });
   };
+  const viewportState = () => {
+    const rect = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return [x, y, width, height];
+    };
+    return {
+      rootWidth: document.documentElement.scrollWidth,
+      bodyWidth: document.body.scrollWidth,
+      viewportWidth: visualViewport.width,
+      scale: visualViewport.scale,
+      scrollX,
+      controls: [
+        rect(".topbar"),
+        rect("#practice-direction"),
+        rect(".rating-buttons"),
+        rect(".mobile-navigation"),
+      ],
+    };
+  };
   const base = reviews.length;
   await startPractice(page, "greek_to_italian");
   await screenshot("unrevealed");
@@ -284,6 +312,7 @@ async function verifyGestures(context, page, mobile) {
   else await page.mouse.click(x, y);
   await answer.waitFor();
   await screenshot("revealed");
+  const rest = await page.evaluate(viewportState);
   await drag(answer, 26, 0);
   await screenshot("short-drag");
   await release();
@@ -292,22 +321,26 @@ async function verifyGestures(context, page, mobile) {
       getComputedStyle(document.querySelector(".flashcard")).transform ===
       "matrix(1, 0, 0, 1, 0, 0)",
   );
+  assert.deepEqual(await page.evaluate(viewportState), rest);
   await screenshot("returned");
   await drag(answer, 100, -100);
   await release();
   assert.equal(reviews.length, base, "Short and diagonal drags must not rate");
 
-  for (const [rating, dx, dy] of [
-    ["hard", -130, 0],
-    ["easy", 130, 0],
-    ["again", 0, -125],
+  for (const [rating, surface, dx, dy] of [
+    ["hard", card.getByText("Feminine", { exact: true }), -130, 0],
+    ["easy", card.getByText("La casa è grande.", { exact: true }), 130, 0],
+    ["again", card.getByText("KA-za", { exact: true }), 0, -125],
+    ["easy", card.locator(".card-prompt"), 130, 0],
+    ["again", card.locator(".practice-swipe-hint"), 0, -125],
   ]) {
-    await drag(answer, dx, dy);
+    await drag(surface, dx, dy);
     await page.locator(`.flashcard[data-drag-rating="${rating}"]`).waitFor();
+    assert.deepEqual(await page.evaluate(viewportState), rest);
     await screenshot(rating);
     if (mobile) await touch("touchCancel");
     else {
-      await answer.evaluate((el) =>
+      await card.evaluate((el) =>
         el.dispatchEvent(
           new PointerEvent("pointercancel", {
             pointerId: 1,
@@ -351,6 +384,14 @@ async function verifyGestures(context, page, mobile) {
     await release();
     await page.waitForFunction((y) => scrollY > y, before);
     assert.equal(reviews.length, base + 2, "Scrolling grammar must not rate");
+    await drag(example, 130, 0);
+    await page.locator('.flashcard[data-drag-rating="easy"]').waitFor();
+    await touch("touchCancel");
+    assert.equal(
+      reviews.length,
+      base + 2,
+      "Cancelled metadata drag must not rate",
+    );
   }
 
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -378,11 +419,39 @@ async function verifyGestures(context, page, mobile) {
   assert.deepEqual(reviews.at(-1), { direction: "ar_to_en", rating: "again" });
   await reveal.click();
   await answer.waitFor();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    window.exitSamples = [];
+    const before = document.querySelector(".flashcard");
+    function sample() {
+      if (document.querySelector(".flashcard") !== before) return;
+      window.exitSamples.push({
+        width: document.documentElement.scrollWidth,
+        scale: visualViewport.scale,
+        animated: before
+          .getAnimations()
+          .some((animation) => animation.playState === "running"),
+      });
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  });
   await drag(answer, -130, 0);
   await release();
   await page.getByRole("heading", { name: "Session summary" }).waitFor();
   assert.deepEqual(reviews.at(-1), { direction: "ar_to_en", rating: "hard" });
   assert.equal(reviews.length, base + 4);
+  const samples = await page.evaluate(() => window.exitSamples);
+  assert.ok(
+    samples.some(({ animated }) => animated),
+    "Exit animation was sampled",
+  );
+  assert.ok(
+    samples.every(
+      ({ width, scale }) => width === page.viewportSize().width && scale === 1,
+    ),
+    "Exit must preserve document width and viewport scale",
+  );
   await cdp?.detach();
 }
 
@@ -393,6 +462,14 @@ try {
       isMobile: width < 540,
       hasTouch: width < 540,
       serviceWorkers: "block",
+      ...(width < 540 && process.env.MOBILE_VIDEO_DIR
+        ? {
+            recordVideo: {
+              dir: process.env.MOBILE_VIDEO_DIR,
+              size: { width, height: 900 },
+            },
+          }
+        : {}),
     });
     await context.addInitScript(() =>
       localStorage.setItem("notebook-language", "en"),

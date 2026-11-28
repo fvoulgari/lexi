@@ -1,8 +1,11 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 const TAP_SLOP = 8;
 const EDGE_GUTTER = 24;
 const DOMINANCE = 1.35;
+const SCROLL_GUTTER = 24;
+const INTERACTIVE =
+  "a, button, input, select, textarea, label, summary, [contenteditable], [data-no-card-gesture]";
 
 function dragRating(x, y) {
   if (Math.abs(x) > Math.abs(y) * DOMINANCE) return x > 0 ? "easy" : "hard";
@@ -14,6 +17,33 @@ export default function usePracticeGesture({ revealed, disabled, onRate }) {
   const cardRef = useRef(null);
   const gesture = useRef(null);
   const allowClick = useRef(false);
+
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!revealed || !card) return;
+    const viewport = window.visualViewport;
+    function updateScrollMode() {
+      const height = viewport?.height ?? window.innerHeight;
+      const navigation = document.querySelector(".mobile-navigation");
+      const available =
+        height - (navigation?.offsetHeight ?? 0) - SCROLL_GUTTER;
+      card.toggleAttribute("data-allow-scroll", card.offsetHeight > available);
+    }
+    updateScrollMode();
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(updateScrollMode);
+    observer?.observe(card);
+    window.addEventListener("resize", updateScrollMode);
+    viewport?.addEventListener("resize", updateScrollMode);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", updateScrollMode);
+      viewport?.removeEventListener("resize", updateScrollMode);
+      card.removeAttribute("data-allow-scroll");
+    };
+  }, [revealed]);
 
   function release() {
     const active = gesture.current;
@@ -45,7 +75,8 @@ export default function usePracticeGesture({ revealed, disabled, onRate }) {
         disabled ||
         gesture.current ||
         event.button !== 0 ||
-        event.isPrimary === false
+        event.isPrimary === false ||
+        (revealed && event.target.closest?.(INTERACTIVE))
       )
         return;
       const viewport = window.innerWidth;
@@ -61,6 +92,9 @@ export default function usePracticeGesture({ revealed, disabled, onRate }) {
         x: event.clientX,
         y: event.clientY,
         moved: false,
+        horizontalOnly:
+          event.pointerType !== "mouse" &&
+          surface.hasAttribute("data-allow-scroll"),
         horizontal: Math.max(
           48,
           Math.min(110, cardRef.current.offsetWidth * 0.23),
@@ -77,6 +111,10 @@ export default function usePracticeGesture({ revealed, disabled, onRate }) {
       active.moved ||= Math.hypot(x, y) > TAP_SLOP;
       if (!revealed || disabled || !active.moved) return;
       const rating = dragRating(x, y);
+      if (active.horizontalOnly && Math.abs(y) > Math.abs(x) * DOMINANCE) {
+        reset();
+        return;
+      }
       const card = cardRef.current;
       card.dataset.dragging = "";
       card.dataset.dragRating = rating || "";
@@ -112,7 +150,8 @@ export default function usePracticeGesture({ revealed, disabled, onRate }) {
         rating === "again"
           ? -y >= active.vertical
           : Math.abs(x) >= active.horizontal;
-      if (rating && crossed) onRate(rating, true);
+      if (rating && crossed && !(active.horizontalOnly && rating === "again"))
+        onRate(rating, true);
       else reset();
     },
     onPointerCancel(event) {
