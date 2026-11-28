@@ -5,6 +5,7 @@ import { request } from "./api.js";
 import { cardLanguageIds, cardText } from "./card-sides.js";
 import Import from "./Import.jsx";
 import { languageIds, samePair } from "./languages.js";
+import CollectionDeletionDetails from "./CollectionDeletionDetails.jsx";
 import PublicationDialog from "./PublicationDialog.jsx";
 import {
   collectionCopy,
@@ -56,6 +57,12 @@ export default function Collections({
           "collection-search",
           "collection-progress",
           "vocabulary",
+          "progress",
+          "practice-available-pairs",
+          "difficult-entries",
+          "progress-difficult",
+          "practice-summary",
+          "collection-deletion-preview",
         ].map((key) => client.invalidateQueries({ queryKey: [key] })),
       );
       setNotice(method === "DELETE" ? t.deletedCollection : t.savedCollection);
@@ -110,6 +117,10 @@ export default function Collections({
         "collection-search",
         "collection-progress",
         "vocabulary",
+        "progress",
+        "practice-available-pairs",
+        "difficult-entries",
+        "progress-difficult",
       ].map((key) => client.invalidateQueries({ queryKey: [key] })),
     );
     // Let a slow initial collections request settle before refetching.
@@ -291,7 +302,7 @@ export default function Collections({
             <h3>
               {text.deleteCollection} · {current.name}
             </h3>
-            <p>{t.deleteEffect}</p>
+            <CollectionDeletionDetails collection={current} text={t} />
             <div className="form-actions">
               <button
                 ref={focusTarget}

@@ -87,9 +87,7 @@ def test_available_pairs_are_permission_scoped_and_deduplicated(
 
     # Unpublishing removes the grant; a previously visible pair disappears.
     account_client("test-admin")
-    logged_in.post(
-        f"/api/collections/{shared['id']}/unpublish", headers=H, json={}
-    )
+    logged_in.post(f"/api/collections/{shared['id']}/unpublish", headers=H, json={})
     account_client("test-learner")
     assert "de-fr" not in pair_map(client)
 
@@ -108,14 +106,44 @@ def test_archived_cards_are_excluded_from_saved_pair_availability(
     )
     assert pair_map(client)["de-fr"]["card_count"] == 2
 
+    # While the Collection still grants access, global archival is blocked.
     account_client("test-admin")
     assert (
-        client.delete(f"/api/vocabulary/{archived['id']}", headers=H).status_code
-        == 200
+        client.delete(f"/api/vocabulary/{archived['id']}", headers=H).status_code == 409
     )
     account_client("test-learner")
+    assert pair_map(client)["de-fr"]["card_count"] == 2
+
+    # Unsaving is personal. Saving again restores both cards for this learner.
+    saved_path = f"/api/collections/{shared['id']}/saved"
+    assert client.delete(saved_path, headers=H).status_code == 204
+    assert "de-fr" not in pair_map(client)
+    account_client("test-admin")
+    assert pair_map(client)["de-fr"]["card_count"] == 2
+    account_client("test-learner")
+    assert client.put(saved_path, headers=H).status_code == 204
+    assert pair_map(client)["de-fr"]["card_count"] == 2
+
+    # Withdraw the individual grant before archiving. The owner can still see
+    # the card up to archival, while the saver retains the other card.
+    account_client("test-admin")
+    assert (
+        client.delete(
+            f"/api/collections/{shared['id']}/entries/{archived['id']}",
+            headers=H,
+        ).status_code
+        == 204
+    )
+    assert pair_map(client)["de-fr"]["card_count"] == 2
+    assert (
+        client.delete(f"/api/vocabulary/{archived['id']}", headers=H).status_code == 200
+    )
     assert pair_map(client)["de-fr"]["card_count"] == 1
-    assert visible["id"] != archived["id"]
+
+    account_client("test-learner")
+    assert pair_map(client)["de-fr"]["card_count"] == 1
+    cards = client.get(f"/api/collections/{shared['id']}/entries").json()
+    assert [entry["id"] for entry in cards] == [visible["id"]]
 
     account_client("test-admin")
     assert (

@@ -40,8 +40,14 @@ export const collectionCopy = {
     savedCollection: "Collection saved.",
     deletedCollection: "Collection deleted.",
     backToEdit: "Back to edit",
-    deleteEffect:
-      "Deleting this collection removes its card references and sharing through this collection. Cards and learning history are kept. Cards shared only here will no longer be visible to other learners.",
+    deleteEffect: "Cards exclusive to this collection leave your notebook. Practice history is preserved.",
+    deleteCounts: "Cards removed from your notebook: {removed}. Cards kept: {preserved}.",
+    manage: "Manage my collections",
+    removeFromNotebook: "Remove from my notebook",
+    restoreToNotebook: "Add back to my notebook",
+    removedFromNotebook: "Removed from notebook",
+    deletePublication:
+      "Other learners will lose this saved Collection. Access granted only through it will end.",
     deleteCollection: "Delete collection",
     confirmDelete: "Yes, delete collection",
     allPairs: "All language pairs",
@@ -155,8 +161,14 @@ export const collectionCopy = {
     savedCollection: "Η συλλογή αποθηκεύτηκε.",
     deletedCollection: "Η συλλογή διαγράφηκε.",
     backToEdit: "Πίσω στην επεξεργασία",
-    deleteEffect:
-      "Η διαγραφή αφαιρεί τις αναφορές στις κάρτες και την κοινή χρήση μέσω αυτής της συλλογής. Οι κάρτες και το ιστορικό εξάσκησης διατηρούνται. Οι κάρτες που ήταν κοινόχρηστες μόνο εδώ δεν θα είναι πλέον ορατές σε άλλους μαθητές.",
+    deleteEffect: "Οι κάρτες που υπάρχουν μόνο εδώ αφαιρούνται από το σημειωματάριό σας. Το ιστορικό εξάσκησης διατηρείται.",
+    deleteCounts: "Κάρτες εκτός σημειωματαρίου: {removed}. Κάρτες που παραμένουν: {preserved}.",
+    manage: "Διαχείριση συλλογών",
+    removeFromNotebook: "Αφαίρεση από το σημειωματάριό μου",
+    restoreToNotebook: "Επαναφορά στο σημειωματάριό μου",
+    removedFromNotebook: "Αφαιρέθηκε από το σημειωματάριο",
+    deletePublication:
+      "Οι άλλοι μαθητές θα χάσουν αυτήν την αποθηκευμένη συλλογή. Η πρόσβαση που δόθηκε μόνο μέσω αυτής θα λήξει.",
     deleteCollection: "Διαγραφή συλλογής",
     confirmDelete: "Ναι, διαγραφή συλλογής",
     allPairs: "Όλα τα ζεύγη γλωσσών",
@@ -271,8 +283,14 @@ export const collectionCopy = {
     savedCollection: "Raccolta salvata.",
     deletedCollection: "Raccolta eliminata.",
     backToEdit: "Torna alla modifica",
-    deleteEffect:
-      "Eliminare la raccolta rimuove i riferimenti alle schede e la condivisione tramite questa raccolta. Le schede e lo storico di apprendimento vengono conservati. Le schede condivise solo qui non saranno più visibili agli altri studenti.",
+    deleteEffect: "Le schede presenti solo qui vengono rimosse dal quaderno. Lo storico delle esercitazioni viene conservato.",
+    deleteCounts: "Schede rimosse dal quaderno: {removed}. Schede conservate: {preserved}.",
+    manage: "Gestisci le mie raccolte",
+    removeFromNotebook: "Rimuovi dal mio quaderno",
+    restoreToNotebook: "Aggiungi di nuovo al mio quaderno",
+    removedFromNotebook: "Rimosse dal quaderno",
+    deletePublication:
+      "Gli altri studenti perderanno questa raccolta salvata. L’accesso concesso solo tramite questa raccolta terminerà.",
     deleteCollection: "Elimina raccolta",
     confirmDelete: "Sì, elimina la raccolta",
     allPairs: "Tutte le coppie di lingue",
@@ -351,8 +369,9 @@ export const collectionCopy = {
 
 export function isMyCollection(collection) {
   return (
-    collection.can_edit !== false ||
-    (collection.saved && collection.visibility === "published")
+    !collection.notebook_hidden &&
+    (collection.can_edit !== false ||
+      (collection.saved && collection.visibility === "published"))
   );
 }
 

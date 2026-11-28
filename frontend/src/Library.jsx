@@ -54,19 +54,16 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
   });
   const [requestedCollection, setCollectionId] = useState(routeCollectionId);
   const [archived, setArchived] = useState(false);
+  const [notebookRemoved, setNotebookRemoved] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const cardAction = useMutation({
-    mutationFn: ({ id }) =>
-      request(`/api/vocabulary/${id}/restore`, {
-        method: "POST",
+    mutationFn: ({ id, personal = false }) =>
+      request(`/api/vocabulary/${id}/${personal ? "notebook" : "restore"}`, {
+        method: personal ? "PUT" : "POST",
         headers: { "X-CSRF-Token": csrf },
         body: "{}",
       }),
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: ["vocabulary"] }),
-        client.invalidateQueries({ queryKey: ["collections"] }),
-      ]),
+    onSuccess: () => refreshLibrary(),
   });
   const [importOpen, setImportOpen] = useState(false);
   function restoreFocus(target) {
@@ -181,6 +178,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
   for (const value of filters.tag_ids || [])
     filterParams.append("tag_ids", value);
   if (archived) filterParams.set("archived", "true");
+  if (notebookRemoved && !collectionId) filterParams.set("notebook_removed", "true");
   const hasFilters = filterParams.toString() !== scopeParams.toString();
   const params = new URLSearchParams(filterParams);
   params.set("all_languages", "true");
@@ -190,6 +188,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
   const resetCollectionView = useCallback(() => {
     setPage(1);
     setArchived(false);
+    setNotebookRemoved(false);
     setFilters({ q: "", word_types: [], tag_ids: [] });
     setSelectedIds([]);
     setSelecting(false);
@@ -217,7 +216,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
     resetCollectionView();
   }, [routeCollectionId, resetCollectionView]);
   const library = useQuery({
-    queryKey: ["vocabulary", page, filters, collectionId, archived],
+    queryKey: ["vocabulary", page, filters, collectionId, archived, notebookRemoved],
     queryFn: () => request(`/api/vocabulary?${params}`),
   });
   const wholeScope = useQuery({
@@ -256,6 +255,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
       "difficult-entries",
       "progress-difficult",
       "practice-summary",
+      "practice-available-pairs",
     ]) {
       client.invalidateQueries({ queryKey: [key] });
     }
@@ -269,7 +269,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
   const filterCount =
     filters.word_types.length +
     (filters.tag_ids?.length || 0) +
-    Number(archived);
+    Number(archived) + Number(notebookRemoved);
   const pages = Math.max(1, Math.ceil((library.data?.total || 0) / 12));
 
   async function refreshLibrary() {
@@ -284,6 +284,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
       filters,
       collectionId,
       archived,
+      notebookRemoved,
     ]);
     if (current)
       setPage(Math.min(page, Math.max(1, Math.ceil(current.total / 12))));
@@ -292,6 +293,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
       "difficult-entries",
       "progress-difficult",
       "practice-summary",
+      "practice-available-pairs",
     ])
       await client.invalidateQueries({ queryKey: [key] });
   }
@@ -566,6 +568,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
               className="primary"
               disabled={
                 exportState === "pending" ||
+                notebookRemoved ||
                 (exportFiltered ? filteredTotal : wholeTotal) == null
               }
               onClick={exportCsv}
@@ -626,6 +629,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
               disabled={bulkBusy}
               onChange={(event) => {
                 setArchived(event.target.checked);
+                setNotebookRemoved(false);
                 setPage(1);
                 setSelectedIds([]);
                 setSelecting(false);
@@ -633,6 +637,23 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
             />
             {text.archiveFilter}
           </label>
+          {!collectionId && (
+            <label className="check-option">
+              <input
+                type="checkbox"
+                checked={notebookRemoved}
+                disabled={bulkBusy}
+                onChange={(event) => {
+                  setNotebookRemoved(event.target.checked);
+                  setArchived(false);
+                  setPage(1);
+                  setSelectedIds([]);
+                  setSelecting(false);
+                }}
+              />
+              {t.removedFromNotebook}
+            </label>
+          )}
         </details>
         {(filters.q || filterCount > 0) && (
           <button
@@ -643,6 +664,7 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
               setBulkNotice(null);
               setFilters({ q: "", word_types: [] });
               setArchived(false);
+              setNotebookRemoved(false);
               setPage(1);
             }}
           >
@@ -895,6 +917,15 @@ export default function Library({ text, csrf, onLocked, language = "en" }) {
                     setDeleting(entry);
                   }}
                 />
+                {notebookRemoved && !entry.archived_at && (
+                  <button
+                    className="secondary"
+                    disabled={cardAction.isPending}
+                    onClick={() => cardAction.mutate({ id: entry.id, personal: true })}
+                  >
+                    {t.restoreToNotebook}
+                  </button>
+                )}
                 {entry.archived_at && entry.can_edit && (
                   <button
                     className="secondary"

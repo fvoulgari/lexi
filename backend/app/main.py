@@ -45,6 +45,13 @@ from app.models import (
     Tag,
     VocabularyEntry,
 )
+from app.notebook import (
+    excluded_card,
+    lock_notebook,
+    personal_vocabulary,
+    restore_cards,
+    sync_collection_card,
+)
 from app.practice import (
     difficult_progress,
     practice_availability_router,
@@ -238,8 +245,13 @@ def create_app():
         collection_id: UUID | None = None,
         archived: bool = False,
         all_languages: bool = False,
+        notebook_removed: bool = False,
     ):
         conditions = vocabulary_conditions(q, unit_ids, no_unit, word_types, tag_ids)
+        if notebook_removed:
+            conditions.append(excluded_card())
+        elif not archived:
+            conditions.append(personal_vocabulary())
         if not all_languages:
             conditions.extend(
                 [
@@ -307,6 +319,8 @@ def create_app():
             or (format is None and representation is None and collection_id is not None)
         )
         conditions = vocabulary_conditions(q, [], False, word_types, tag_ids)
+        if not archived:
+            conditions.append(personal_vocabulary())
         if archived:
             conditions.append(VocabularyEntry.archived_at.is_not(None))
         with sessions() as db:
@@ -359,6 +373,18 @@ def create_app():
             if entry is None:
                 raise HTTPException(404, detail="Vocabulary entry not found.")
             return entry
+
+    @app.put(
+        "/api/vocabulary/{entry_id}/notebook",
+        status_code=204,
+        dependencies=[Depends(gate.require), Depends(gate.check_csrf)],
+    )
+    def restore_notebook_card(entry_id: UUID):
+        with sessions.begin() as db:
+            lock_notebook(db, current_account().id)
+            if db.get(VocabularyEntry, entry_id) is None:
+                raise HTTPException(404, "Vocabulary entry not found.")
+            restore_cards(db, current_account().id, [entry_id])
 
     def save_entry(body, entry_id=None):
         def reject_structured(errors):
@@ -537,6 +563,7 @@ def create_app():
                     )
                 )
                 db.flush()
+                sync_collection_card(db, collection, entry.id)
 
             pair = normalized_pair(entry.italian, entry.greek)
             duplicates = [

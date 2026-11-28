@@ -39,6 +39,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   public.review_events, public.learning_progress, public.login_throttles,
   public.security_events
 TO lexi_app;
+-- Saved Collections and notebook exclusions are inserted and deleted.
+GRANT SELECT, INSERT, DELETE ON
+  public.saved_collections, public.notebook_card_exclusions,
+  public.notebook_collection_exclusions
+TO lexi_app;
 GRANT SELECT ON
   public.alembic_version, public.recovery_case_guards, public.languages,
   public.practice_directions

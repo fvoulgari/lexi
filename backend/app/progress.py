@@ -13,6 +13,7 @@ from app.models import (
     ReviewEvent,
     VocabularyEntry,
 )
+from app.notebook import personal_vocabulary
 from app.practice import difficult_progress
 from app.registry import get_registry
 
@@ -67,16 +68,17 @@ def progress_router(sessions, gate):
                 ).all()
                 return [{"key": row.key, **output(row)} for row in rows]
 
-            from sqlalchemy import union_all
-
-            difficult = union_all(
-                *[
-                    difficult_progress(profile_id, direction).with_only_columns(
-                        LearningProgress.entry_id, LearningProgress.direction
-                    )
-                    for direction in directions
-                ]
-            ).subquery()
+            difficult = (
+                difficult_progress(profile_id)
+                .where(LearningProgress.direction.in_(directions))
+                .with_only_columns(
+                    LearningProgress.entry_id, LearningProgress.direction
+                )
+                .subquery()
+            )
+            reviewed_directions = set(db.scalars(
+                select(ReviewEvent.direction).where(history).distinct()
+            ))
             direction_rows = [
                 {
                     "key": direction,
@@ -89,11 +91,7 @@ def progress_router(sessions, gate):
                 }
                 for direction in directions
                 if registry.directions[direction].legacy
-                or db.scalar(
-                    select(func.count())
-                    .select_from(ReviewEvent)
-                    .where(history, ReviewEvent.direction == direction)
-                )
+                or direction in reviewed_directions
             ]
             recent = db.execute(
                 select(
@@ -161,7 +159,7 @@ def progress_router(sessions, gate):
             ).all()
             return {
                 "vocabulary_count": db.scalar(
-                    select(func.count()).select_from(VocabularyEntry)
+                    select(func.count()).select_from(VocabularyEntry).where(personal_vocabulary())
                 ),
                 **aggregate(),
                 "difficult_entries": db.scalar(

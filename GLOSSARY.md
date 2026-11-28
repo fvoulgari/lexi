@@ -18,6 +18,12 @@ _Avoid_: Word, translation pair without a meaning
 **Vocabulary library**:
 The shared vocabulary cards available to their permitted audience. Publication makes shared cards available for registered learners to read and practise; it does not grant editing permission.
 
+**Active vocabulary**:
+The distinct, accessible, unarchived vocabulary cards in a learner's personal notebook. A card counts once even when it belongs to multiple collections.
+
+**Personal notebook**:
+The vocabulary a learner includes in their active learning. Removing a card or Collection from one notebook leaves ownership, sharing permissions and learning history independent.
+
 **Private vocabulary**:
 Vocabulary cards owned and managed by one learner account. Other learners can read them only while the creator has explicitly confirmed sharing through one of their published collections.
 

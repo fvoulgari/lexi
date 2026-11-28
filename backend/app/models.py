@@ -374,6 +374,28 @@ class CollectionEntry(Base):
     )
 
 
+class NotebookCardExclusion(Base):
+    __tablename__ = "notebook_card_exclusions"
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    entry_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("vocabulary_entries.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+
+
+class NotebookCollectionExclusion(Base):
+    __tablename__ = "notebook_collection_exclusions"
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    collection_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("collections.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
 class SavedCollection(Base):
     __tablename__ = "saved_collections"
     account_id: Mapped[uuid.UUID] = mapped_column(

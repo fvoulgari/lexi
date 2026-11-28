@@ -397,8 +397,11 @@ function Setup({
     [availablePairs.data],
   );
   const selectedLanguages = parsePairKey(pair) || LEGACY_PAIR;
-  const registeredDirections = safePairDirections(...selectedLanguages);
   const selectedPair = pairs.find((candidate) => candidate.key === pair);
+  const showCurrentPair = Boolean(selectedPair) || !availablePairs.isSuccess;
+  const registeredDirections = showCurrentPair
+    ? safePairDirections(...selectedLanguages)
+    : [];
   const availableCollections = (collections.data || []).filter(
     (collection) => isMyCollection(collection) && collectionPair(collection) === pair,
   );
@@ -453,24 +456,28 @@ function Setup({
   // Resolve implicit defaults against the pairs with eligible cards once both
   // queries settle. Explicit URL, stored and in-session choices take precedence.
   useEffect(() => {
-    if (selectionLocked || collections.isPending || !pairs.length) return;
+    if ((selectionLocked && selectedPair) || collections.isPending || !pairs.length)
+      return;
     const preferred = profile?.preferred_direction;
     const preferredPair = isRegisteredDirection(preferred)
       ? practicePairForDirection(preferred)
       : null;
     const eligibleCollections = (collections.data || []).filter((collection) =>
+      !collection.notebook_hidden &&
       pairs.some((candidate) => candidate.key === collectionPair(collection)),
     );
     const requested = eligibleCollections.find(
       (collection) => collection.id === linkedCollectionIds[0],
     );
-    if (!requested && pairs.some((candidate) => candidate.key === preferredPair))
-      return;
+    if (!requested && selectedPair?.key === preferredPair) return;
     const linked = requested || eligibleCollections[0];
-    const nextPair = collectionPair(linked) || pairs[0].key;
+    const nextPair = collectionPair(requested) ||
+      pairs.find((candidate) => candidate.key === preferredPair)?.key ||
+      collectionPair(linked) ||
+      pairs[0].key;
     const nextDirection = directionForPair(nextPair, [
       preferred,
-      collectionDirection(linked),
+      collectionPair(linked) === nextPair ? collectionDirection(linked) : null,
       direction,
     ]);
     setPair(nextPair);
@@ -483,6 +490,7 @@ function Setup({
     linkedCollectionIds,
     pairs,
     profile?.preferred_direction,
+    selectedPair,
     selectionLocked,
   ]);
 
@@ -510,7 +518,7 @@ function Setup({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (collectionSelectionUnavailable) return;
+        if (!selectedPair || collectionSelectionUnavailable) return;
         rememberPracticeSelection(pair, direction);
         onStart(direction, size === "all" ? null : Number(size), type, {
           ...filters,
@@ -521,7 +529,7 @@ function Setup({
       <div className="setup-pair">
         <PairPicker
           pairs={pairs}
-          value={pair}
+          value={showCurrentPair ? pair : ""}
           onChange={selectPair}
           label={text.setupLanguagePair}
           emptyMessage={text.setupNoPairs}
@@ -689,7 +697,7 @@ function Setup({
           pending ||
           filterLoading ||
           filterError ||
-          noEligiblePairs ||
+          !selectedPair ||
           collectionSelectionUnavailable
         }
       >

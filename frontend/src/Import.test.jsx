@@ -175,8 +175,10 @@ test("keeps the file, refreshes the preview for each destination, and selects ea
       dialog.getByRole("textbox", { name: "Collection name" }),
       name,
     );
-    await chooseLanguage(user, dialog, "Base language", "Greek");
-    await chooseLanguage(user, dialog, "Learning language", "Italian");
+    if (dialog.getByRole("combobox", { name: "Base language" }).value !== "Greek")
+      await chooseLanguage(user, dialog, "Base language", "Greek");
+    if (dialog.getByRole("combobox", { name: "Learning language" }).value !== "Italian")
+      await chooseLanguage(user, dialog, "Learning language", "Italian");
     // The preview is debounced and can be delayed while CI runs other tests.
     const confirm = await dialog.findByRole(
       "button",

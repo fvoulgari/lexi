@@ -338,6 +338,34 @@ def test_ciao_shared_difficulty_combined_queue_unique_totals_and_two_users(
         ]
         == "ciao!"
     )
+    for group in (unit, greetings):
+        assert (
+            client.put(
+                f"/api/collections/{group['id']}/notebook-exclusion", headers=H
+            ).status_code
+            == 204
+        )
+    owner_after_removal = client.get(f"/api/profiles/{a['profile_id']}/progress").json()
+    assert owner_after_removal["difficult_entries"] == 0
+    assert owner_after_removal["total_reviews"] == 1
+
+    account_client("collection-b")
+    reader_queue = session(client, b, [mine]).json()
+    assert reader_queue["cards"][0]["entry_id"] == ciao["id"]
+    reader_card = f"/api/sessions/{reader_queue['id']}/cards/0"
+    direction = {"direction": "italian_to_greek"}
+    assert (
+        client.post(reader_card + "/reveal", headers=H, json=direction).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            reader_card + "/reviews", headers=H, json={**direction, "rating": "hard"}
+        ).status_code
+        == 200
+    )
+    assert session(client, b, [mine], mode="difficult").json()["available"] == 1
+    account_client("collection-a")
     assert (
         client.post(
             f"/api/collections/{greetings['id']}/unpublish", headers=H
@@ -362,9 +390,28 @@ def test_ciao_shared_difficulty_combined_queue_unique_totals_and_two_users(
     assert client.get(f"/api/collections/{mine['id']}/entries").json() == []
     assert session(client, b, [mine]).status_code == 409
     account_client("collection-a")
+    assert client.delete(f"/api/vocabulary/{ciao['id']}", headers=H).status_code == 409
+    assert client.get(f"/api/vocabulary/{ciao['id']}").status_code == 200
+
+    # A revoked grant leaves a reference that only the reader can remove.
+    account_client("collection-b")
+    assert (
+        client.delete(
+            f"/api/collections/{mine['id']}/entries/{ciao['id']}", headers=H
+        ).status_code
+        == 204
+    )
+    account_client("collection-a")
     assert client.delete(f"/api/vocabulary/{ciao['id']}", headers=H).status_code == 200
     retained = client.get(f"/api/profiles/{a['profile_id']}/progress").json()
     assert retained["entries_practised"] == 1 and retained["total_reviews"] == 1
+
+    account_client("collection-b")
+    retained = client.get(f"/api/profiles/{b['profile_id']}/progress").json()
+    assert retained["entries_practised"] == 1 and retained["total_reviews"] == 1
+    assert (
+        client.get(f"/api/sessions/{reader_queue['id']}/summary").json()["total"] == 1
+    )
 
 
 def test_publication_requires_exact_confirmation_and_restricted_cards_fail(

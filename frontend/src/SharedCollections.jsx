@@ -7,6 +7,7 @@ import { copy } from "./copy.js";
 import { practiceUrlForCollection } from "./practice-links.js";
 import CsvDialog from "./CsvDialog.jsx";
 import Import from "./Import.jsx";
+import CollectionDeletionDetails from "./CollectionDeletionDetails.jsx";
 import PublicationDialog from "./PublicationDialog.jsx";
 import {
   LEGACY_PAIR,
@@ -57,7 +58,11 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
   const pairs = availablePairs(all);
   const listed = all.filter(
     (c) =>
-      (tab === "mine" ? isMyCollection(c) : c.visibility === "published") &&
+      (tab === "mine"
+        ? isMyCollection(c)
+        : tab === "manage"
+          ? c.can_edit !== false
+          : c.visibility === "published") &&
       (!pairFilter ||
         pairKey(c.source_language, c.target_language) === pairFilter),
   );
@@ -70,7 +75,19 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
       }),
     onSuccess: async () => {
       await Promise.all(
-        ["collections", "vocabulary", "progress"].map((key) =>
+        [
+          "collections",
+          "vocabulary",
+          "progress",
+          "collection-cards",
+          "collection-search",
+          "collection-progress",
+          "practice-available-pairs",
+          "difficult-entries",
+          "progress-difficult",
+          "practice-summary",
+          "collection-deletion-preview",
+        ].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),
         ),
       );
@@ -129,8 +146,8 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
     setTab("mine");
     setNotice(t.savedCollection);
     await Promise.all(
-      ["collections", "vocabulary", "progress"].map((key) =>
-        client.invalidateQueries({ queryKey: [key] }),
+      ["collections", "vocabulary", "progress", "practice-available-pairs"].map(
+        (key) => client.invalidateQueries({ queryKey: [key] }),
       ),
     );
     // An initial collections request may still be in flight; refetch after it
@@ -200,7 +217,7 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
         </select>
       </label>
       <div className="collection-actions">
-        {["mine", "discover"].map((key) => (
+        {["mine", "discover", "manage"].map((key) => (
           <button
             key={key}
             aria-pressed={tab === key}
@@ -226,6 +243,9 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
             </p>
             <div className="collection-owner">
               {c.saved && <span className="audience-badge">{t.saved}</span>}
+              {c.notebook_hidden && (
+                <span className="audience-badge">{t.removedFromNotebook}</span>
+              )}
               {c.owner_name && <small>{collectionOwner(c, t)}</small>}
             </div>
             <div className="collection-actions">
@@ -255,10 +275,10 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
                     })
                   }
                 >
-                  {c.saved ? t.removeReference : t.saveReference}
+                  {c.saved ? t.removeFromNotebook : t.saveReference}
                 </button>
               )}
-              {c.card_count > 0 && (
+              {!c.notebook_hidden && c.card_count > 0 && (
                 <Link to={practiceUrlForCollection(c)}>
                   {t.practiseCollection}
                 </Link>
@@ -283,7 +303,7 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
               <h3 id={`delete-collection-${edited.id}`}>
                 {t.deleteCollection} · {edited.name}
               </h3>
-              <p>{t.deleteEffect}</p>
+              <CollectionDeletionDetails collection={edited} text={t} />
               <div className="collection-actions">
                 <button
                   type="button"
@@ -362,6 +382,26 @@ export default function SharedCollections({ language = "en", csrf, onLocked }) {
                 >
                   {t.toolsImport}
                 </button>
+                {(edited.visibility === "published" || edited.notebook_hidden) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      act(
+                        {
+                          path: `/api/collections/${edited.id}/notebook-exclusion`,
+                          method: edited.notebook_hidden ? "DELETE" : "PUT",
+                        },
+                        () => {
+                          closeEditor();
+                          setTab(edited.notebook_hidden ? "mine" : "manage");
+                        },
+                      )
+                    }
+                  >
+                    {edited.notebook_hidden ? t.restoreToNotebook : t.removeFromNotebook}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="danger"

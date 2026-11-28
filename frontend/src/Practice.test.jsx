@@ -1415,6 +1415,11 @@ test("the pair picker searches language codes and native names with the keyboard
 });
 
 test("a valid stored non-legacy RTL selection is not reset by the profile default", async () => {
+  server.use(http.get("*/api/practice/available-pairs", () =>
+    HttpResponse.json({ pairs: [{
+      key: "ar-fa", languages: ["ar", "fa"], directions: ["ar_to_fa", "fa_to_ar"],
+    }] }),
+  ));
   localStorage.setItem(
     "lexi-practice-selection",
     JSON.stringify({ pair: "ar-fa", direction: "fa_to_ar" }),
@@ -1429,6 +1434,20 @@ test("a valid stored non-legacy RTL selection is not reset by the profile defaul
   expect(
     screen.getAllByRole("radio", { name: /→/ }).map((input) => input.labels[0].textContent),
   ).toEqual(["Arabic → Persian", "Persian → Arabic"]);
+});
+
+test("an unavailable stored pair falls back without overwriting the preference", async () => {
+  const preferred = JSON.stringify({ pair: "da-en", direction: "en_to_da" });
+  localStorage.setItem("lexi-practice-selection", preferred);
+  server.use(http.get("*/api/practice/available-pairs", () =>
+    HttpResponse.json({ pairs: availablePairs.pairs.slice(0, 1) }),
+  ));
+  openPractice();
+  await waitFor(() =>
+    expect(screen.getByRole("radio", { name: "Greek → Italian" })).toBeChecked(),
+  );
+  expect(screen.queryByRole("radio", { name: "English → Danish" })).toBeNull();
+  expect(localStorage.getItem("lexi-practice-selection")).toBe(preferred);
 });
 
 test("a fresh learner starts on the accessible collection when the profile default has no cards", async () => {

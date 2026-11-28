@@ -209,3 +209,14 @@ def test_new_profile_can_practise_new_collection_immediately(logged_in):
         == 204
     )
     assert client.get(f"/api/vocabulary/{card['id']}").status_code == 200
+    assert card["id"] not in {
+        row["id"] for row in client.get("/api/vocabulary").json()["items"]
+    }
+    assert client.get(f"/api/sessions/{session['id']}").json()["cards"][0]["skipped"]
+    assert (
+        client.put(
+            f"/api/vocabulary/{card['id']}/notebook", headers=headers(client)
+        ).status_code
+        == 204
+    )
+    assert client.get("/api/vocabulary", params={"q": "nuovo"}).json()["total"] == 1
