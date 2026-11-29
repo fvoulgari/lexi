@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Shuffle,
-  ArrowLeftRight,
   RotateCcw,
   Layers,
   ArrowRight,
@@ -18,7 +17,7 @@ import Choices from "./Choices.jsx";
 import PairPicker from "./PairPicker.jsx";
 import PracticeCardView from "./PracticeCardView.jsx";
 import usePracticeGesture from "./usePracticeGesture.js";
-import { cardLanguageIds, practiceSides } from "./card-sides.js";
+import { practiceSides } from "./card-sides.js";
 import {
   directionLabel,
   isRegisteredDirection,
@@ -406,25 +405,6 @@ export default function Practice({ text, csrf, onLocked, language = "en" }) {
         />
       </div>
     </section>
-  );
-}
-function Direction({ text, value, languages, onChange, disabled }) {
-  const reverse = safePairDirections(...languages).find((key) => key !== value);
-  return (
-    <div className="practice-direction">
-      <span>{directionLabel(value, languageLabel)}</span>
-      <button
-        id="practice-direction"
-        className="secondary"
-        type="button"
-        aria-label={text.swapPracticeDirection}
-        title={text.swapPracticeDirection}
-        disabled={disabled || !reverse}
-        onClick={() => onChange(reverse)}
-      >
-        <ArrowLeftRight size={18} aria-hidden="true" />
-      </button>
-    </div>
   );
 }
 function Setup({
@@ -936,15 +916,44 @@ function ActivePractice({
   );
   const [busy, setBusy] = useState(false);
   const card = cards[position];
+  const activeContent = useRef(null);
   const reviewedCount = session.cards.filter((c) => c.reviewed).length;
   useEffect(() => {
     if (finished) storeActivePractice(null);
   }, [finished]);
+  useLayoutEffect(() => {
+    const group = activeContent.current;
+    if (!group || typeof ResizeObserver === "undefined") return;
+    const frame = group.parentElement;
+    const header = frame.closest(".notebook-app")?.querySelector(".topbar");
+    const measure = () => {
+      const top = frame.getBoundingClientRect().top + window.scrollY;
+      const headerEnd = header
+        ? header.getBoundingClientRect().bottom + window.scrollY
+        : top;
+      const height = group.offsetHeight;
+      frame.style.setProperty("--practice-start", `${top}px`);
+      frame.style.setProperty("--practice-header-end", `${headerEnd}px`);
+      frame.style.setProperty("--practice-group-height", `${height}px`);
+      // Keep the initial anchor through reveal unless the expanded group needs more room.
+      if (group.querySelector(".practice-reveal")) {
+        frame.style.setProperty("--practice-concealed-height", `${height}px`);
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(group);
+    if (header) observer.observe(header);
+    return () => observer.disconnect();
+  }, [card?.position, finished]);
   return (
-    <section className="practice-page">
-      {skipped && <p role="status">{text.entrySkipped}</p>}
+    <section
+      className={finished ? "practice-page" : "practice-page practice-active"}
+    >
+      {finished && skipped && <p role="status">{text.entrySkipped}</p>}
       {!finished && (
-        <>
+        <div ref={activeContent}>
+          {skipped && <p role="status">{text.entrySkipped}</p>}
           <h1>
             {session.type === "difficult"
               ? text.difficultPractice
@@ -952,9 +961,16 @@ function ActivePractice({
                 ? text.mixedPractice
                 : text.randomPractice}
           </h1>
-          <p>
-            {profile.display_name} · {reviewedCount + position + 1} /{" "}
-            {reviewedCount + cards.length}
+          <p className="practice-position">
+            <span>
+              {profile.display_name} · {reviewedCount + position + 1} /{" "}
+              {reviewedCount + cards.length}
+            </span>
+            <progress
+              aria-label={text.practice}
+              value={reviewedCount + position + 1}
+              max={reviewedCount + cards.length}
+            />
           </p>
           {session.requested_size !== null &&
             cards.length + reviewedCount < session.requested_size && (
@@ -964,36 +980,40 @@ function ActivePractice({
                   .replace("{size}", session.requested_size)}
               </p>
             )}
-          <Flashcard
-            key={card.position}
-            text={text}
-            card={card}
-            initialDirection={card.direction || session.direction}
-            post={post}
-            sessionId={session.id}
-            onLocked={onLocked}
-            onBusy={setBusy}
-            onSkipped={() => {
-              setBusy(false);
-              setSkipped(true);
-              setCards((current) =>
-                current.filter((c) => c.position !== card.position),
-              );
-              if (position + 1 === cards.length) setFinished(true);
-            }}
-            onSaved={() => {
-              if (position + 1 === cards.length) setFinished(true);
-              else setPosition(position + 1);
-            }}
-          />
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() => setFinished(true)}
-          >
-            {text.finishPractice}
-          </button>
-        </>
+          <div className="practice-interaction">
+            <div className="practice-interaction-group">
+              <Flashcard
+                key={card.position}
+                text={text}
+                card={card}
+                direction={card.direction || session.direction}
+                post={post}
+                sessionId={session.id}
+                onLocked={onLocked}
+                onBusy={setBusy}
+                onSkipped={() => {
+                  setBusy(false);
+                  setSkipped(true);
+                  setCards((current) =>
+                    current.filter((c) => c.position !== card.position),
+                  );
+                  if (position + 1 === cards.length) setFinished(true);
+                }}
+                onSaved={() => {
+                  if (position + 1 === cards.length) setFinished(true);
+                  else setPosition(position + 1);
+                }}
+              />
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => setFinished(true)}
+              >
+                {text.finishPractice}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {finished && (
         <Summary
@@ -1018,7 +1038,7 @@ const ratingControls = [
 function Flashcard({
   text,
   card,
-  initialDirection,
+  direction,
   post,
   sessionId,
   onLocked,
@@ -1026,7 +1046,6 @@ function Flashcard({
   onSkipped,
   onBusy,
 }) {
-  const [direction, setDirection] = useState(initialDirection);
   const [revealed, setRevealed] = useState(false);
   const [pending, setPending] = useState(false);
   const [rating, setRating] = useState(null);
@@ -1036,7 +1055,7 @@ function Flashcard({
   const inFlight = useRef(false);
   useEffect(() => {
     revealButton.current?.focus();
-  }, [direction]);
+  }, []);
   useEffect(() => {
     if (revealed) answer.current?.focus({ preventScroll: true });
   }, [revealed]);
@@ -1100,19 +1119,6 @@ function Flashcard({
   }
   return (
     <>
-      <Direction
-        text={text}
-        value={direction}
-        languages={cardLanguageIds(entry)}
-        disabled={pending || !!rating}
-        onChange={(value) => {
-          if (inFlight.current || rating) return;
-          gesture.reset();
-          setDirection(value);
-          setRevealed(false);
-          setError(null);
-        }}
-      />
       <div className="practice-card-stage">
         <PracticeCardView
           entry={entry}

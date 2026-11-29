@@ -2979,6 +2979,49 @@ button:disabled {
   margin-block-end: 0.55rem;
 }
 
-
-.practice-direction { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; }
-.practice-direction button { display: inline-grid; min-width: 44px; min-height: 44px; place-items: center; }
+.practice-position {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.practice-position progress {
+  width: min(120px, 35%);
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #dce5d7;
+  accent-color: #526e52;
+}
+.practice-position progress::-webkit-progress-bar { background: #dce5d7; }
+.practice-position progress::-webkit-progress-value { background: #526e52; }
+.practice-position progress::-moz-progress-bar { background: #526e52; }
+.practice-interaction-group { display: flow-root; }
+.notebook-app:has(.practice-active) > .install-note { display: none; }
+@media (min-width: 761px) {
+  /* Preserve the desktop card position after removing the direction row. */
+  .practice-interaction { padding-block-start: 80px; }
+}
+@media (max-width: 760px) {
+  .practice-active {
+    margin-block-start: 0;
+    --practice-end: calc(100dvh - var(--bottom-navigation-height) - 20px);
+    /* Center against a typical revealed answer. Use the actual height to keep
+       the controls clear of navigation when an answer grows past that reserve. */
+    --practice-projected-height: calc(var(--practice-concealed-height, 100dvh) + 13rem);
+    --practice-centered-start: calc(
+      (var(--practice-end) + var(--practice-header-end, 0px)
+        - var(--practice-projected-height)) / 2 - var(--practice-start, 100dvh)
+    );
+    --practice-fit-start: calc(
+      var(--practice-end) - var(--practice-start, 100dvh) - var(--practice-group-height, 0px)
+    );
+    padding-block-start: max(0px, min(var(--practice-centered-start), var(--practice-fit-start)));
+  }
+  .practice-active .rating-buttons button,
+  .practice-active .practice-interaction-group > button {
+    scroll-margin-block-end: calc(var(--bottom-navigation-height) + 20px);
+  }
+}
