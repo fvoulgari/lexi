@@ -170,16 +170,16 @@ try {
       .click();
     const legacyQueue = await (await queued).json();
     assert.ok(legacyQueue.cards.some((c) => c.entry_id === entry.id));
-    for (const [direction, prompt, answer] of [
-      ["italian_to_greek", source, target],
-      ["greek_to_italian", target, source],
-    ]) {
-      if (direction === "greek_to_italian")
-        await page.getByRole("button", { name: "Reverse this card" }).click();
-      assert.equal(await page.locator(".card-prompt").innerText(), prompt);
-      await page.getByRole("button", { name: /Tap to reveal answer/ }).click();
-      assert.equal(await page.locator(".card-answer h2").innerText(), answer);
-    }
+    assert.equal(await page.locator(".card-prompt").innerText(), source);
+    await page.getByRole("button", { name: /Tap to reveal answer/ }).click();
+    assert.equal(await page.locator(".card-answer h2").innerText(), target);
+    await page.getByRole("button", { name: "Finish and see summary" }).click();
+    await page.goto(origin + `/practice?direction=greek_to_italian&collection=${collection.id}`);
+    await page.getByRole("button", { name: "Start practice", exact: true }).click();
+    await page.locator(".card-prompt").waitFor();
+    assert.equal(await page.locator(".card-prompt").innerText(), target);
+    await page.getByRole("button", { name: /Tap to reveal answer/ }).click();
+    assert.equal(await page.locator(".card-answer h2").innerText(), source);
     await page.screenshot({
       path: resolve(output, `legacy-practice-${width}.png`),
       fullPage: true,

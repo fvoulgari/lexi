@@ -60,7 +60,6 @@ export const copy = {
     setupBothDirections: "Both directions",
     setupBothDirectionsHint: "Practise with questions in either language.",
     setupFixedDirectionHint: "Questions start in {language}.",
-    swapPracticeDirection: "Reverse this card",
     setupDirection: "Practice direction",
     setupLanguagePair: "Language pair",
     setupNoPairs: "Create, import or add a collection to start practising.",
@@ -456,7 +455,6 @@ export const copy = {
     setupBothDirectionsHint:
       "Εξασκήσου με ερωτήσεις και στις δύο γλώσσες.",
     setupFixedDirectionHint: "Οι ερωτήσεις ξεκινούν στη γλώσσα {language}.",
-    swapPracticeDirection: "Αντιστροφή κάρτας",
     setupDirection: "Κατεύθυνση εξάσκησης",
     setupLanguagePair: "Ζεύγος γλωσσών",
     setupNoPairs:
@@ -857,7 +855,6 @@ export const copy = {
     setupBothDirectionsHint:
       "Esercitati con domande in entrambe le lingue.",
     setupFixedDirectionHint: "Le domande partono da {language}.",
-    swapPracticeDirection: "Inverti questa scheda",
     setupDirection: "Direzione di esercitazione",
     setupLanguagePair: "Coppia di lingue",
     setupNoPairs: "Crea, importa o aggiungi una raccolta per iniziare.",

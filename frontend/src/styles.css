@@ -2979,6 +2979,39 @@ button:disabled {
   margin-block-end: 0.55rem;
 }
 
-
-.practice-direction { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; }
-.practice-direction button { display: inline-grid; min-width: 44px; min-height: 44px; place-items: center; }
+.practice-position {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.practice-position progress {
+  width: min(120px, 35%);
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #dce5d7;
+  accent-color: #526e52;
+}
+.practice-position progress::-webkit-progress-bar { background: #dce5d7; }
+.practice-position progress::-webkit-progress-value { background: #526e52; }
+.practice-position progress::-moz-progress-bar { background: #526e52; }
+.practice-interaction-group { display: flow-root; }
+.notebook-app:has(.practice-active) > .install-note { display: none; }
+@media (min-width: 761px) {
+  /* Preserve the desktop card position after removing the direction row. */
+  .practice-interaction { padding-block-start: 80px; }
+}
+@media (max-width: 760px) {
+  .practice-interaction {
+    /* Reserve room for the fixed navigation and use spare height below the
+       heading to lower the group. The concealed measurement stays stable
+       when a long answer expands and the page becomes scrollable. */
+    padding-block-start: max(0px, calc(
+      (100dvh - var(--bottom-navigation-height) - var(--practice-start, 100dvh)
+        - var(--practice-group-height, 0px) - 16px) * .8
+    ));
+  }
+}

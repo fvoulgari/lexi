@@ -145,7 +145,7 @@ test("keyboard reveal conceals hints and a failed save retries before advancing 
   await screen.findByText("Foteini");
   await user.click(screen.getByRole("button", { name: "Start practice" }));
   expect(await screen.findByText(/Only 1 cards/)).toBeInTheDocument();
-  expect(screen.getByText("Greek → Italian")).toBeInTheDocument();
+  expect(screen.queryByText("Greek → Italian")).not.toBeInTheDocument();
   expect(screen.queryByText("00 · Benvenuti")).not.toBeInTheDocument();
   expect(screen.getByText("Noun")).toBeInTheDocument();
   expect(screen.queryByText("la casa")).not.toBeInTheDocument();
@@ -162,9 +162,7 @@ test("keyboard reveal conceals hints and a failed save retries before advancing 
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(screen.getByText("la casa")).toBeInTheDocument();
   expect(screen.getByText("Selected rating: Hard")).toBeInTheDocument();
-  expect(
-    screen.getByRole("button", { name: "Reverse this card" }),
-  ).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Reverse this card" })).not.toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Finish and see summary" }),
   ).toBeDisabled();
@@ -184,26 +182,18 @@ test("keyboard reveal conceals hints and a failed save retries before advancing 
   ).toBeInTheDocument();
 });
 
-test("switching direction retains the queue and requires a fresh reveal", async () => {
-  openPractice();
+test("fixed-direction practice shows progress and hides direction and installation guidance", async () => {
+  openPractice("/practice?direction=italian_to_greek");
   const user = userEvent.setup();
-  await screen.findByText("Foteini");
-  await user.click(screen.getByRole("button", { name: "Start practice" }));
-  await user.click(
-    await screen.findByRole("button", { name: "Tap to reveal answer" }),
-  );
-  expect(await screen.findByText("la casa")).toBeInTheDocument();
-  await chooseDirection(user, "italian_to_greek");
-  expect(screen.getByRole("button", { name: "Hard" })).toBeDisabled();
-  expect(screen.queryByText("το σπίτι")).not.toBeInTheDocument();
-  expect(screen.queryByText("KA-za")).not.toBeInTheDocument();
-  await user.click(
-    screen.getByRole("button", { name: "Tap to reveal answer" }),
-  );
-  await user.click(await screen.findByRole("button", { name: "Easy" }));
-  expect(
-    await screen.findByRole("heading", { name: "Session summary" }),
-  ).toBeInTheDocument();
+  expect(await screen.findByText(copy.en.installNote)).toBeInTheDocument();
+  await user.click(await screen.findByRole("button", { name: "Start practice" }));
+  expect(await screen.findByRole("progressbar", { name: "Practice" })).toBeInTheDocument();
+  expect(screen.queryByText("Italian → Greek")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Reverse this card" })).not.toBeInTheDocument();
+  expect(screen.getByText("la casa")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
+  await user.click(screen.getByRole("button", { name: "Easy" }));
+  expect(await screen.findByRole("heading", { name: "Session summary" })).toBeInTheDocument();
   expect(saves).toEqual([{ direction: "italian_to_greek", rating: "easy" }]);
 });
 
@@ -347,9 +337,7 @@ test("ratings stay disabled while reveal or review is saving", async () => {
   await user.click(await screen.findByRole("button", { name: "Hard" }));
   expect(await screen.findByText(copy.en.savingAnswer)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Hard" })).toBeDisabled();
-  expect(
-    screen.getByRole("button", { name: "Reverse this card" }),
-  ).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Reverse this card" })).not.toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Finish and see summary" }),
   ).toBeDisabled();
@@ -362,7 +350,7 @@ test("ratings stay disabled while reveal or review is saving", async () => {
   ).toBeInTheDocument();
 });
 
-test("a lost response retries the selected review before switching the remaining queue", async () => {
+test("a lost response retries the selected review before advancing the queue", async () => {
   let sessions = 0;
   const accepted = new Map();
   server.use(
@@ -418,9 +406,7 @@ test("a lost response retries the selected review before switching the remaining
   expect(
     screen.getByRole("button", { name: "Finish and see summary" }),
   ).toBeEnabled();
-  await chooseDirection(user, "italian_to_greek");
-  expect(screen.queryByText("το βιβλίο")).not.toBeInTheDocument();
-  expect(screen.getByText("il libro")).toBeInTheDocument();
+  expect(screen.getByText("το βιβλίο")).toBeInTheDocument();
   await user.click(
     screen.getByRole("button", { name: "Tap to reveal answer" }),
   );
@@ -431,7 +417,7 @@ test("a lost response retries the selected review before switching the remaining
   expect(sessions).toBe(1);
   expect([...accepted.values()]).toEqual([
     { direction: "greek_to_italian", rating: "hard" },
-    { direction: "italian_to_greek", rating: "easy" },
+    { direction: "greek_to_italian", rating: "easy" },
   ]);
 });
 
@@ -723,18 +709,12 @@ test("mixed setup follows the reveal, review and summary journey", async () => {
 });
 
 async function chooseDirection(user, value) {
-  const group = screen.queryByRole("group", { name: "Practice direction" });
-  if (group) {
-    await user.click(
-      screen.getByRole("radio", {
-        name:
-          value === "greek_to_italian" ? "Greek → Italian" : "Italian → Greek",
-        exact: true,
-      }),
-    );
-  } else {
-    await user.click(screen.getByRole("button", { name: "Reverse this card" }));
-  }
+  await user.click(
+    screen.getByRole("radio", {
+      name: value === "greek_to_italian" ? "Greek → Italian" : "Italian → Greek",
+      exact: true,
+    }),
+  );
 }
 
 test("setup uses owned profile defaults and never submits hidden tags", async () => {
@@ -1713,7 +1693,7 @@ test("Both directions resumes the first unreviewed card and keeps its setup for 
     target_language: "da",
   };
   const cards = [
-    ["en_to_da", "house", "hus"],
+    ["da_to_en", "house", "hus"],
     ["en_to_da", "book", "bog"],
     ["da_to_en", "dog", "hund"],
   ].map(([direction, source_text, target_text], position) => ({
@@ -1758,9 +1738,8 @@ test("Both directions resumes the first unreviewed card and keeps its setup for 
   expect(payload).toMatchObject({
     direction_mode: "both", collection_ids: ["danish"], mode: "mixed",
   });
-  expect(await screen.findByText("house")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Reverse this card" }));
-  expect(screen.getByText("hus")).toBeInTheDocument();
+  expect(await screen.findByText("hus")).toBeInTheDocument();
+  expect(screen.queryByText("Danish → English")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Tap to reveal answer" }));
   await user.click(screen.getByRole("button", { name: "Easy" }));
   expect(await screen.findByText("book")).toBeInTheDocument();
@@ -1770,7 +1749,7 @@ test("Both directions resumes the first unreviewed card and keeps its setup for 
   openPractice(path);
   expect(await screen.findByText("book")).toBeInTheDocument();
   expect(screen.getByText(/2 \/ 3/)).toBeInTheDocument();
-  expect(screen.queryByText("house")).not.toBeInTheDocument();
+  expect(screen.queryByText("hus")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Finish and see summary" }));
   expect(await screen.findByText("Danish ↔ English")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Practice Again" }));

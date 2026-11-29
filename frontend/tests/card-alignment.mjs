@@ -296,7 +296,7 @@ async function verifyGestures(context, page, mobile) {
       scrollX,
       controls: [
         rect(".topbar"),
-        rect("#practice-direction"),
+        rect(".practice-position"),
         rect(".rating-buttons"),
         rect(".mobile-navigation"),
       ],
@@ -400,8 +400,7 @@ async function verifyGestures(context, page, mobile) {
   }
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await startPractice(page, "en_to_ar");
-  await page.locator("#practice-direction").click();
+  await startPractice(page, "ar_to_en");
   await reveal.click();
   await answer.waitFor();
   assert.equal(
@@ -444,7 +443,7 @@ async function verifyGestures(context, page, mobile) {
   await drag(answer, -130, 0);
   await release();
   await page.getByRole("heading", { name: "Session summary" }).waitFor();
-  assert.deepEqual(reviews.at(-1), { direction: "en_to_ar", rating: "hard" });
+  assert.deepEqual(reviews.at(-1), { direction: "ar_to_en", rating: "hard" });
   assert.equal(reviews.length, base + 4);
   const samples = await page.evaluate(() => window.exitSamples);
   assert.ok(
@@ -512,7 +511,11 @@ try {
     }
     await startPractice(page, "en_to_ar");
 
+    assert.equal(await page.locator(".install-note").isVisible(), false);
+    assert.equal(await page.getByRole("progressbar", { name: "Practice" }).isVisible(), true);
+    assert.equal(await page.locator("#practice-direction").count(), 0);
     const beforeCard = await cardBox(page);
+    const originalTop = await page.locator(".flashcard").evaluate((card) => card.offsetTop);
     assert.match(
       beforeCard.background,
       /repeating-linear-gradient/,
@@ -552,6 +555,8 @@ try {
     await page.getByRole("button", { name: "Tap to reveal answer" }).click();
     await page.locator(".flashcard .card-answer h2").waitFor();
     const revealedCard = await cardBox(page);
+    near(await page.locator(".flashcard").evaluate((card) => card.offsetTop), originalTop,
+      `${width}px: revealing must keep the card anchored`);
     near(revealedCard.x, beforeCard.x, `${width}px card x after reveal`);
     near(
       revealedCard.width,
@@ -595,18 +600,17 @@ try {
         ),
       });
 
-    await page.locator("#practice-direction").click();
-    await page.locator(".flashcard .card-prompt").waitFor();
+    await startPractice(page, "ar_to_en");
     const reversedCard = await cardBox(page);
     near(
       reversedCard.x,
       beforeCard.x,
-      `${width}px card x after direction switch`,
+      `${width}px card x in the reverse fixed direction`,
     );
     near(
       reversedCard.width,
       beforeCard.width,
-      `${width}px card width after direction switch`,
+      `${width}px card width in the reverse fixed direction`,
     );
     const reversedPrompt = await centeredText(
       page,
