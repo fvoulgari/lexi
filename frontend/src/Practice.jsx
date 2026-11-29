@@ -925,16 +925,25 @@ function ActivePractice({
     const group = activeContent.current;
     if (!group || typeof ResizeObserver === "undefined") return;
     const frame = group.parentElement;
+    const header = frame.closest(".notebook-app")?.querySelector(".topbar");
     const measure = () => {
-      // Position the whole session using its concealed height so reveal stays anchored.
-      if (!group.querySelector(".practice-reveal")) return;
       const top = frame.getBoundingClientRect().top + window.scrollY;
+      const headerEnd = header
+        ? header.getBoundingClientRect().bottom + window.scrollY
+        : top;
+      const height = group.offsetHeight;
       frame.style.setProperty("--practice-start", `${top}px`);
-      frame.style.setProperty("--practice-group-height", `${group.offsetHeight}px`);
+      frame.style.setProperty("--practice-header-end", `${headerEnd}px`);
+      frame.style.setProperty("--practice-group-height", `${height}px`);
+      // Keep the initial anchor through reveal unless the expanded group needs more room.
+      if (group.querySelector(".practice-reveal")) {
+        frame.style.setProperty("--practice-concealed-height", `${height}px`);
+      }
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(group);
+    if (header) observer.observe(header);
     return () => observer.disconnect();
   }, [card?.position, finished]);
   return (

@@ -3006,11 +3006,22 @@ button:disabled {
 }
 @media (max-width: 760px) {
   .practice-active {
-    /* Split the spare height around the session, with a slight downward bias.
-       A tall session stays in normal flow above the fixed navigation. */
-    padding-block-start: max(0px, calc(
-      (100dvh - var(--bottom-navigation-height) - var(--practice-start, 100dvh)
-        - var(--practice-group-height, 0px) - 16px) * .56
-    ));
+    margin-block-start: 0;
+    --practice-end: calc(100dvh - var(--bottom-navigation-height) - 20px);
+    /* Center against a typical revealed answer. Use the actual height to keep
+       the controls clear of navigation when an answer grows past that reserve. */
+    --practice-projected-height: calc(var(--practice-concealed-height, 100dvh) + 13rem);
+    --practice-centered-start: calc(
+      (var(--practice-end) + var(--practice-header-end, 0px)
+        - var(--practice-projected-height)) / 2 - var(--practice-start, 100dvh)
+    );
+    --practice-fit-start: calc(
+      var(--practice-end) - var(--practice-start, 100dvh) - var(--practice-group-height, 0px)
+    );
+    padding-block-start: max(0px, min(var(--practice-centered-start), var(--practice-fit-start)));
+  }
+  .practice-active .rating-buttons button,
+  .practice-active .practice-interaction-group > button {
+    scroll-margin-block-end: calc(var(--bottom-navigation-height) + 20px);
   }
 }

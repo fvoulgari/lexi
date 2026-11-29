@@ -316,6 +316,13 @@ async function verifyGestures(context, page, mobile) {
   if (mobile) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
   await answer.waitFor();
+  if (mobile) {
+    await page.waitForFunction(() => {
+      const ratings = document.querySelector(".rating-buttons").getBoundingClientRect();
+      const navigation = document.querySelector(".mobile-navigation").getBoundingClientRect();
+      return navigation.top - ratings.bottom >= 20;
+    });
+  }
   await screenshot("revealed");
   const rest = await page.evaluate(viewportState);
   await drag(answer, 26, 0);
@@ -521,6 +528,14 @@ try {
             document.querySelector(selector).getBoundingClientRect().top + scrollY;
           return { heading: top(".practice-active h1"), card: top(".flashcard") };
         });
+      const standard = await positions();
+      await page.setViewportSize({ width, height: 1100 });
+      await page.waitForFunction(
+        (heading) =>
+          document.querySelector(".practice-active h1").getBoundingClientRect().top +
+            scrollY > heading,
+        standard.heading,
+      );
       const tall = await positions();
       await page.setViewportSize({ width, height: 760 });
       await page.waitForFunction(
@@ -542,7 +557,7 @@ try {
             document.querySelector(".practice-active h1").getBoundingClientRect().top +
               scrollY - heading,
           ) < 1,
-        tall.heading,
+        standard.heading,
       );
     }
     const beforeCard = await cardBox(page);
