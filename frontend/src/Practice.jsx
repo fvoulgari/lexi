@@ -916,17 +916,17 @@ function ActivePractice({
   );
   const [busy, setBusy] = useState(false);
   const card = cards[position];
-  const interaction = useRef(null);
+  const activeContent = useRef(null);
   const reviewedCount = session.cards.filter((c) => c.reviewed).length;
   useEffect(() => {
     if (finished) storeActivePractice(null);
   }, [finished]);
   useLayoutEffect(() => {
-    const frame = interaction.current;
-    if (!frame || typeof ResizeObserver === "undefined") return;
-    const group = frame.firstElementChild;
+    const group = activeContent.current;
+    if (!group || typeof ResizeObserver === "undefined") return;
+    const frame = group.parentElement;
     const measure = () => {
-      // Keep the concealed position while the answer expands into normal page flow.
+      // Position the whole session using its concealed height so reveal stays anchored.
       if (!group.querySelector(".practice-reveal")) return;
       const top = frame.getBoundingClientRect().top + window.scrollY;
       frame.style.setProperty("--practice-start", `${top}px`);
@@ -941,9 +941,10 @@ function ActivePractice({
     <section
       className={finished ? "practice-page" : "practice-page practice-active"}
     >
-      {skipped && <p role="status">{text.entrySkipped}</p>}
+      {finished && skipped && <p role="status">{text.entrySkipped}</p>}
       {!finished && (
-        <>
+        <div ref={activeContent}>
+          {skipped && <p role="status">{text.entrySkipped}</p>}
           <h1>
             {session.type === "difficult"
               ? text.difficultPractice
@@ -970,7 +971,7 @@ function ActivePractice({
                   .replace("{size}", session.requested_size)}
               </p>
             )}
-          <div className="practice-interaction" ref={interaction}>
+          <div className="practice-interaction">
             <div className="practice-interaction-group">
               <Flashcard
                 key={card.position}
@@ -1003,7 +1004,7 @@ function ActivePractice({
               </button>
             </div>
           </div>
-        </>
+        </div>
       )}
       {finished && (
         <Summary

@@ -514,6 +514,37 @@ try {
     assert.equal(await page.locator(".install-note").isVisible(), false);
     assert.equal(await page.getByRole("progressbar", { name: "Practice" }).isVisible(), true);
     assert.equal(await page.locator("#practice-direction").count(), 0);
+    if (width < 540) {
+      const positions = () =>
+        page.evaluate(() => {
+          const top = (selector) =>
+            document.querySelector(selector).getBoundingClientRect().top + scrollY;
+          return { heading: top(".practice-active h1"), card: top(".flashcard") };
+        });
+      const tall = await positions();
+      await page.setViewportSize({ width, height: 760 });
+      await page.waitForFunction(
+        (heading) =>
+          document.querySelector(".practice-active h1").getBoundingClientRect().top +
+            scrollY < heading,
+        tall.heading,
+      );
+      const short = await positions();
+      near(
+        tall.card - tall.heading,
+        short.card - short.heading,
+        "mobile heading-to-card spacing",
+      );
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForFunction(
+        (heading) =>
+          Math.abs(
+            document.querySelector(".practice-active h1").getBoundingClientRect().top +
+              scrollY - heading,
+          ) < 1,
+        tall.heading,
+      );
+    }
     const beforeCard = await cardBox(page);
     const originalTop = await page.locator(".flashcard").evaluate((card) => card.offsetTop);
     assert.match(

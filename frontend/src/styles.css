@@ -3005,13 +3005,12 @@ button:disabled {
   .practice-interaction { padding-block-start: 80px; }
 }
 @media (max-width: 760px) {
-  .practice-interaction {
-    /* Reserve room for the fixed navigation and use spare height below the
-       heading to lower the group. The concealed measurement stays stable
-       when a long answer expands and the page becomes scrollable. */
+  .practice-active {
+    /* Split the spare height around the session, with a slight downward bias.
+       A tall session stays in normal flow above the fixed navigation. */
     padding-block-start: max(0px, calc(
       (100dvh - var(--bottom-navigation-height) - var(--practice-start, 100dvh)
-        - var(--practice-group-height, 0px) - 16px) * .8
+        - var(--practice-group-height, 0px) - 16px) * .56
     ));
   }
 }
